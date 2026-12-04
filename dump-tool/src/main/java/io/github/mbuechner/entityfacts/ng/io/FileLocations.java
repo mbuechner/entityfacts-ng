@@ -8,6 +8,7 @@ package io.github.mbuechner.entityfacts.ng.io;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.NotDirectoryException;
 import java.nio.file.Path;
 
@@ -42,7 +43,12 @@ public final class FileLocations {
         var names = absolute.iterator();
         while (names.hasNext()) {
             // Only the current component may be collapsed. Its parent has already been resolved.
-            location = location.resolve(names.next()).normalize();
+            Path name = names.next();
+            // Future parents are fine, but a missing directory cannot be traversed to reach an existing file.
+            if (name.toString().equals("..") && Files.notExists(location)) {
+                throw new NoSuchFileException(location.toString());
+            }
+            location = location.resolve(name).normalize();
             if (!names.hasNext() && !followLeaf) break;
             if (!Files.notExists(location, LinkOption.NOFOLLOW_LINKS)) {
                 location = location.toRealPath();

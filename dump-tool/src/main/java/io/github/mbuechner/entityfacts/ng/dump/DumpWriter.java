@@ -229,27 +229,19 @@ public final class DumpWriter {
         if (options.format == Format.PICA) throw new IllegalArgumentException("JSON-LD output format required");
         var records = new SelectedRecords(source, options, counts);
         try (var transformer = new RecordTransformer(options.language, options.strictJsonValidation(), options.documents())) {
-            var current = records.nextBatch();
-            if (current.isEmpty()) return;
             var worker = Executors.newSingleThreadExecutor(
                     Thread.ofPlatform().daemon().name("entityfacts-enrichment").factory());
             try {
-                var lookup = submitLookup(worker, enrichment, current);
-                while (!current.isEmpty()) {
-                    List<PicaRecord> next;
-                    try {
-                        next = records.nextBatch();
-                    } catch (IOException inputFailure) {
-                        // Preserve the completed prefix on stdout when lookahead finds a bad record.
-                        writeBatch(current, awaitLookup(lookup), transformer, sink, counts);
-                        throw inputFailure;
-                    }
-                    var additions = awaitLookup(lookup);
-                    if (!next.isEmpty()) lookup = submitLookup(worker, enrichment, next);
-                    writeBatch(current, additions, transformer, sink, counts);
-                    current = next;
+                var pending = worker.submit(() -> prepareBatch(records, enrichment));
+                while (true) {
+                    var current = awaitBatch(pending);
+                    if (current.records().isEmpty()) break;
+                    // A slow input or sparse selection can delay the next batch but not this write.
+                    pending = worker.submit(() -> prepareBatch(records, enrichment));
+                    writeBatch(current.records(), current.additions(), transformer, sink, counts);
                 }
             } finally {
+                records.cancelled = true;
                 stopWorker(worker);
             }
         }
@@ -302,6 +294,8 @@ public final class DumpWriter {
         private final Counts counts;
         private long selected;
         private boolean eof;
+        // A source can swallow interruption and return a final record after its owner closes it.
+        private volatile boolean cancelled;
 
         private SelectedRecords(PicaSource source, Settings options, Counts counts) {
             this.source = source;
@@ -328,6 +322,7 @@ public final class DumpWriter {
                 PicaRecord record;
                 try {
                     String raw = source.next();
+                    if (cancelled) return null;
                     if (raw == null) {
                         eof = true;
                         return null;
@@ -349,33 +344,36 @@ public final class DumpWriter {
         }
     }
 
-    private static Future<Map<String, Consumer<StreamReceiver>>> submitLookup(
-            ExecutorService worker, BatchEnrichment enrichment, List<PicaRecord> batch) {
+    /** One selected batch with the external metadata required to emit it in source order. */
+    private record PreparedBatch(List<PicaRecord> records, Map<String, Consumer<StreamReceiver>> additions) {}
+
+    private static PreparedBatch prepareBatch(SelectedRecords records, BatchEnrichment enrichment)
+            throws IOException, SQLException, InterruptedException {
+        var batch = records.nextBatch();
+        if (records.cancelled || batch.isEmpty()) return new PreparedBatch(List.of(), Map.of());
         var ids = batch.stream().map(PicaRecord::gndId).toList();
-        return worker.submit(() -> {
-            checkInterrupted();
-            var additions = enrichment.enrich(ids);
-            checkInterrupted();
-            return additions;
-        });
+        checkInterrupted();
+        var additions = enrichment.enrich(ids);
+        checkInterrupted();
+        return new PreparedBatch(batch, additions);
     }
 
     private static void stopWorker(ExecutorService worker) {
         worker.shutdownNow();
         try {
-            // A client may ignore interruption. A speculative lookup must not indefinitely delay a sink error.
+            // A stalled input or client may ignore interruption. The caller still owns and closes it.
             if (!worker.awaitTermination(1, TimeUnit.SECONDS)) {
-                LOG.warn("The enrichment task did not stop after cancellation.");
+                LOG.warn("The input or enrichment task did not stop after cancellation.");
             }
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
         }
     }
 
-    private static Map<String, Consumer<StreamReceiver>> awaitLookup(Future<Map<String, Consumer<StreamReceiver>>> lookup)
+    private static PreparedBatch awaitBatch(Future<PreparedBatch> pending)
             throws IOException, SQLException, InterruptedException {
         try {
-            return lookup.get();
+            return pending.get();
         } catch (ExecutionException failed) {
             Throwable cause = failed.getCause();
             if (cause instanceof IOException io) throw io;

@@ -7,6 +7,7 @@ package io.github.mbuechner.entityfacts.ng.cli;
 
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
@@ -38,6 +39,9 @@ class CommonsCacheLocationsTest {
             assertTrue(Files.isRegularFile(shared));
         }
         assertThrows(IOException.class, () -> FileLocations.physical(shared.resolve("../sibling")));
+        Path beyondMissing = directory.resolve("missing/../sibling");
+        assertThrows(NoSuchFileException.class, () -> FileLocations.physical(beyondMissing));
+        assertThrows(NoSuchFileException.class, () -> FileLocations.entry(beyondMissing));
     }
 
     @Test

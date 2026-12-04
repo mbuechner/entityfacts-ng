@@ -380,14 +380,11 @@ public final class CommonsImages implements BatchEnrichment.CommonsLookup, AutoC
     private FetchedJson send(HttpRequest request, int titleCount, RetryBudget retries) throws IOException, InterruptedException {
         long backoffSeconds = settings.retryInitialSeconds();
         for (int attempt = 0; ; attempt++) {
-            Thread.sleep(Duration.ofNanos(nextRequestNanos - System.nanoTime()));
-            nextRequestNanos = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(settings.minIntervalMs());
             Duration backoff = Duration.ofSeconds(backoffSeconds);
             backoffSeconds = Math.min(2 * backoffSeconds, settings.retryMaxSeconds());
             HttpResponse<String> response;
-            statistics.commonsAttemptStarted(attempt > 0);
             try {
-                response = sendOnce(request);
+                response = sendOnce(request, attempt > 0);
             } catch (IOException transportFailure) {
                 if (attempt == settings.maxRetries()) throw transportFailure;
                 retries.waitForRetry(attempt, titleCount, "transport error", backoff);
@@ -430,10 +427,13 @@ public final class CommonsImages implements BatchEnrichment.CommonsLookup, AutoC
     }
 
     // On JDK 25 HttpRequest.timeout covers the headers. Also bound a stalled response body.
-    private HttpResponse<String> sendOnce(HttpRequest request) throws IOException, InterruptedException {
+    private HttpResponse<String> sendOnce(HttpRequest request, boolean retry) throws IOException, InterruptedException {
         var body = HttpResponse.BodyHandlers.limiting(HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8),
                 MAX_RESPONSE_BYTES);
+        Thread.sleep(Duration.ofNanos(nextRequestNanos - System.nanoTime()));
+        statistics.commonsAttemptStarted(retry);
         var pending = client.sendAsync(request, body);
+        nextRequestNanos = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(settings.minIntervalMs());
         try {
             return pending.get(settings.timeoutSeconds(), TimeUnit.SECONDS);
         } catch (ExecutionException failed) {
@@ -470,10 +470,7 @@ public final class CommonsImages implements BatchEnrichment.CommonsLookup, AutoC
             String path = uri.getRawPath();
             if ("commons.wikimedia.org".equalsIgnoreCase(uri.getHost())) {
                 return switch (path) {
-                    case "/w/index.php" -> {
-                        String title = queryParameter(uri.getRawQuery(), "title");
-                        yield hasFileNamespace(title) ? normalizeTitle(title) : null;
-                    }
+                    case "/w/index.php" -> filePageTitle(queryParameter(uri.getRawQuery(), "title"));
                     case "/w/thumb.php" -> {
                         String archived = queryParameter(uri.getRawQuery(), "archived");
                         yield archived.isEmpty() || archived.equals("0")
@@ -525,6 +522,17 @@ public final class CommonsImages implements BatchEnrichment.CommonsLookup, AutoC
 
     private static boolean hasFileNamespace(String name) {
         return name.regionMatches(true, 0, "File:", 0, 5) || name.regionMatches(true, 0, "Image:", 0, 6);
+    }
+
+    /** Resolves file pages and their MediaWiki redirect aliases in an index.php title parameter. */
+    private static String filePageTitle(String title) {
+        if (hasFileNamespace(title)) return normalizeTitle(title);
+        for (String prefix : List.of("Special:Redirect/file/", "Special:FilePath/")) {
+            if (title.regionMatches(true, 0, prefix, 0, prefix.length())) {
+                return normalizeTitle(title.substring(prefix.length()));
+            }
+        }
+        return null;
     }
 
     private static String normalizeTitle(String value) {

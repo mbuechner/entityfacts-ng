@@ -55,7 +55,7 @@ class CommonsImagesTest {
     void batchesDistinctTitlesAndAppliesNormalizedAndRedirectedMetadataToOriginalUrls() throws Exception {
         var queries = new CopyOnWriteArrayList<String>();
         server.createContext("/api", exchange -> {
-            queries.add(URLDecoder.decode(exchange.getRequestURI().getRawQuery(), StandardCharsets.UTF_8));
+            queries.add(queryParameters(exchange).get("titles"));
             answer(exchange, 200, """
                     {"query":{"normalized":[{"from":"File:a_+_file.jpg","to":"File:A_+_file.jpg"}],
                        "redirects":[{"from":"File:A + file.jpg","to":"File:Original image.jpg"}],
@@ -76,9 +76,9 @@ class CommonsImagesTest {
             assertEquals("<b>Artist</b>", result.get(page).get("Artist"));
         }
         assertEquals(2, queries.size());
-        assertTrue(queries.getFirst().contains("&titles=File:a + file.jpg|File:1.jpg"));
+        assertTrue(queries.getFirst().startsWith("File:a + file.jpg|File:1.jpg|"));
         assertTrue(queries.getFirst().endsWith("|File:49.jpg"));
-        assertTrue(queries.getLast().endsWith("&titles=File:50.jpg"));
+        assertEquals("File:50.jpg", queries.getLast());
     }
 
     @Test
@@ -86,10 +86,7 @@ class CommonsImagesTest {
             throws Exception {
         var requests = new CopyOnWriteArrayList<Map<String, String>>();
         server.createContext("/api", exchange -> {
-            var parameters = Arrays.stream(exchange.getRequestURI().getRawQuery().split("&"))
-                    .map(pair -> pair.split("=", 2)).collect(Collectors.toMap(pair -> pair[0],
-                            pair -> URLDecoder.decode(pair[1], StandardCharsets.UTF_8)));
-            requests.add(parameters);
+            requests.add(queryParameters(exchange));
             switch (requests.size()) {
                 case 1 -> answer(exchange, 200, """
                         {"continue":{"continue":"||","iicontinue":"10|a+b & x=1%","iistart":"2026-12-01T12:34:56Z"},
@@ -166,7 +163,7 @@ class CommonsImagesTest {
             throws Exception {
         var queries = new CopyOnWriteArrayList<String>();
         server.createContext("/api", exchange -> {
-            queries.add(URLDecoder.decode(exchange.getRequestURI().getRawQuery(), StandardCharsets.UTF_8));
+            queries.add(queryParameters(exchange).get("titles"));
             answer(exchange, 200, """
                     {"query":{"pages":{"1":{"title":"File:!Map+ overlay.svg",
                       "imageinfo":[{"extmetadata":{"Credit":{"value":"Credit for the current version"}}}]}}}}
@@ -195,15 +192,14 @@ class CommonsImagesTest {
             assertEquals(1, statistics.snapshot().cacheHits());
         }
         assertEquals(1, queries.size());
-        assertTrue(queries.getFirst().endsWith("&titles=File:!Map+ overlay.svg|File:20241231134510!Current!.svg"
-                + "|File:12345!Short.svg"), queries.getFirst());
+        assertEquals("File:!Map+ overlay.svg|File:20241231134510!Current!.svg|File:12345!Short.svg", queries.getFirst());
     }
 
     @Test
     void looksUpCommonsScriptsByTheDecodedFileTitleOrThumbnailFilename(@TempDir Path directory) throws Exception {
         var queries = new CopyOnWriteArrayList<String>();
         server.createContext("/api", exchange -> {
-            queries.add(URLDecoder.decode(exchange.getRequestURI().getRawQuery(), StandardCharsets.UTF_8));
+            queries.add(queryParameters(exchange).get("titles"));
             answer(exchange, 200, """
                     {"query":{"pages":{"1":{"title":"File:A+ 100% & Z=x.jpg",
                         "imageinfo":[{"extmetadata":{"Artist":{"value":"Photographer"}}}]}}}}
@@ -213,41 +209,45 @@ class CommonsImagesTest {
         String script = "https://commons.wikimedia.org/w/index.php";
         String page = script + "?oldid=123&ti%74le=Image%3AA%2B+100%25+%26+Z%3Dx.jpg&action=view#metadata";
         String wiki = "https://commons.wikimedia.org/wiki/File:A+_100%25_%26_Z=x.jpg";
+        String redirect = script + "?title=Special%3ARedirect%2Ffile%2FA%2B+100%25+%26+Z%3Dx.jpg";
         String thumbnail = "https://commons.wikimedia.org/w/thumb.php";
         String rendered = thumbnail + "?width=120&f=A%2B+100%25+%26+Z%3Dx.jpg";
         try (var cache = new SqliteCommonsMetadataCache(directory.resolve("commons.sqlite"));
              var commons = new CommonsImages(endpoint, CommonsImages.Settings.DEFAULTS, cache,
                      Duration.ofDays(30), Duration.ofDays(1), statistics)) {
-            var result = commons.find(List.of(page, rendered, script, script + "?action=view",
+            var result = commons.find(List.of(page, rendered, redirect, script, script + "?action=view",
                     thumbnail + "?width=120", thumbnail + "?f=", thumbnail + "?f=Bad%7CTitle.jpg",
                     "https://example.org/w/thumb.php?f=Unrelated.jpg",
                     script + "?title=", script + "?title=File%3A", script + "?title=Category%3AX",
                     script + "?title=File%3AX%7CY", script + "?title=File%3A%GG", script + "?title=File%3A%FF"));
-            assertEquals(Set.of(page, rendered), result.keySet());
+            assertEquals(Set.of(page, rendered, redirect), result.keySet());
             assertEquals(result.get(page), result.get(rendered));
+            assertEquals(result.get(page), result.get(redirect));
             assertEquals("Photographer", result.get(page).get("Artist"));
             assertEquals(result.get(page), commons.find(List.of(wiki)).get(wiki));
             assertEquals(1, statistics.snapshot().cacheHits());
         }
         assertEquals(1, queries.size());
-        assertTrue(queries.getFirst().endsWith("&titles=File:A+ 100% & Z=x.jpg"), queries.getFirst());
+        assertEquals("File:A+ 100% & Z=x.jpg", queries.getFirst());
     }
 
     @Test
     void appliesConfiguredBatchSizeAndMinimumInterval() throws Exception {
         var settings = new CommonsImages.Settings(1, 500, 3, 2, 1, 2);
-        var requests = new AtomicInteger();
+        var arrivals = new CopyOnWriteArrayList<Long>();
         server.createContext("/api", exchange -> {
-            requests.incrementAndGet();
+            arrivals.add(System.nanoTime());
             answer(exchange, 200, "{\"query\":{\"pages\":{}}}");
         });
         server.start();
         try (var commons = new CommonsImages(endpoint, settings)) {
-            long start = System.nanoTime();
+            commons.find(List.of("Warmup.jpg")); // Establish the loopback connection before measuring request gaps.
             commons.find(List.of("A.jpg", "B.jpg"));
-            assertTrue(System.nanoTime() - start >= TimeUnit.MILLISECONDS.toNanos(500));
         }
-        assertEquals(2, requests.get());
+        assertEquals(3, arrivals.size());
+        long gapMs = TimeUnit.NANOSECONDS.toMillis(arrivals.get(2) - arrivals.get(1));
+        // The server timestamps receipt. Leave room for loopback delivery and scheduler jitter.
+        assertTrue(gapMs >= 450, "Only " + gapMs + " ms between requests for a 500 ms interval");
     }
 
     @Test
@@ -391,6 +391,13 @@ class CommonsImagesTest {
 
     private CommonsImages observedClient(CommonsImages.Settings settings) {
         return new CommonsImages(endpoint, settings, null, Duration.ZERO, Duration.ZERO, statistics);
+    }
+
+    private static Map<String, String> queryParameters(HttpExchange exchange) {
+        return Arrays.stream(exchange.getRequestURI().getRawQuery().split("&"))
+                .map(pair -> pair.split("=", 2))
+                .collect(Collectors.toMap(pair -> URLDecoder.decode(pair[0], StandardCharsets.UTF_8),
+                        pair -> URLDecoder.decode(pair[1], StandardCharsets.UTF_8)));
     }
 
     private static void answer(HttpExchange exchange, int status, String json) throws IOException {

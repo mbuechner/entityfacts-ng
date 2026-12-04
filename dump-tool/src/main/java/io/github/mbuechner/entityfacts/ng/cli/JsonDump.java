@@ -112,14 +112,12 @@ public final class JsonDump {
         }
         // Keep the staging file on the target filesystem. Closing the writer finishes gzip before publication.
         Path temporary = Files.createTempFile(target.getParent(), ".entityfacts-", ".part");
-        try {
+        try (AutoCloseable cleanup = () -> Files.deleteIfExists(temporary)) {
             try (var stream = Files.newOutputStream(temporary)) {
                 writeTo(stream, options, progress);
             }
             DumpPermissions.copyFromExisting(target, temporary);
             Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-        } finally {
-            Files.deleteIfExists(temporary);
         }
     }
 

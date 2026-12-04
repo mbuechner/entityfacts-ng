@@ -11,6 +11,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URI;
+import java.net.URISyntaxException;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 
@@ -86,7 +87,13 @@ public final class Catmir {
      * @throws IllegalArgumentException if the URL is invalid or requests JSON or a different expansion mode
      */
     public static URI recordsUri(String value) {
-        URI uri = URI.create(value);
+        URI uri;
+        try {
+            uri = new URI(value);
+        } catch (URISyntaxException malformed) {
+            // The parser's diagnostic includes the full input, which can carry credentials or query tokens.
+            throw new IllegalArgumentException("Invalid URI in CATMIR_URL (--catmir-url)");
+        }
         if (!("http".equalsIgnoreCase(uri.getScheme()) || "https".equalsIgnoreCase(uri.getScheme()))
                 || uri.getHost() == null || uri.getFragment() != null) {
             throw new IllegalArgumentException("--catmir-url requires an HTTP or HTTPS URL for the records endpoint");

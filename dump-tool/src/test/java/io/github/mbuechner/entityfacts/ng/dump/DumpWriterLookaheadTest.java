@@ -18,7 +18,9 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 import io.github.mbuechner.entityfacts.ng.enrichment.BatchEnrichment;
 import io.github.mbuechner.entityfacts.ng.pica.PicaSource;
@@ -97,17 +99,40 @@ class DumpWriterLookaheadTest {
     }
 
     @Test
+    void emitsTheReadyBatchWhileTheNextInputRecordIsStillUnavailable() throws Exception {
+        var firstWritten = new CountDownLatch(1);
+        var first = new AtomicBoolean(true);
+        PicaSource source = () -> {
+            if (first.getAndSet(false)) return record(PERSON);
+            try {
+                if (!firstWritten.await(5, TimeUnit.SECONDS)) throw new IOException("ready batch was not written");
+            } catch (InterruptedException stopped) {
+                Thread.currentThread().interrupt();
+                throw new IOException(stopped);
+            }
+            return null;
+        };
+        var settings = new DumpWriter.Settings(DumpWriter.Format.NDJSON, "de", 2, Set.of(), 1);
+        var counts = new DumpWriter.Counts();
+        DumpWriter.writeJsonRecords(source, (id, json) -> firstWritten.countDown(), settings,
+                new BatchEnrichment(ids -> List.of(), images -> Map.of()), counts);
+        assertEquals(1, counts.written());
+    }
+
+    @Test
     void cancelsTheNextLookupWhenTheCurrentSinkFails() throws Exception {
         var secondLookupStarted = new CountDownLatch(1);
         var releaseLookup = new CountDownLatch(1);
-        var interrupted = new AtomicBoolean();
+        var cleanupStarted = new CountDownLatch(1);
+        var releaseCleanup = new CountDownLatch(1);
         var image = new BatchEnrichment.Link(PLACE, 205, "https://example.org/image", null, null, null, null);
         var enrichment = new BatchEnrichment(ids -> ids.contains(PLACE) ? List.of(image) : List.of(), images -> {
             secondLookupStarted.countDown();
             try {
                 assertTrue(releaseLookup.await(10, TimeUnit.SECONDS), "lookup was not cancelled");
             } catch (InterruptedException stopped) {
-                interrupted.set(true);
+                cleanupStarted.countDown();
+                releaseCleanup.await();
                 throw stopped;
             }
             return Map.of();
@@ -116,16 +141,26 @@ class DumpWriterLookaheadTest {
         var settings = new DumpWriter.Settings(DumpWriter.Format.NDJSON, "de", 2, Set.of(), 1);
         var counts = new DumpWriter.Counts();
         var failure = new IOException("sink failed");
-        try {
-            assertSame(failure, assertThrows(IOException.class, () -> DumpWriter.writeJsonRecords(input::next, (id, json) -> {
+        var write = new FutureTask<Void>(() -> {
+            DumpWriter.writeJsonRecords(input::next, (id, json) -> {
                 assertEquals(PERSON, id);
                 awaitLookup(secondLookupStarted);
                 throw failure;
-            }, settings, enrichment, counts)));
-            assertTrue(interrupted.get(), "the worker must finish before the caller closes its resources");
+            }, settings, enrichment, counts);
+            return null;
+        });
+        var writer = Thread.ofPlatform().daemon().start(write);
+        try {
+            assertTrue(cleanupStarted.await(10, TimeUnit.SECONDS), "lookup was not interrupted");
+            assertThrows(TimeoutException.class, () -> write.get(100, TimeUnit.MILLISECONDS));
+            releaseCleanup.countDown();
+            var thrown = assertThrows(ExecutionException.class, () -> write.get(10, TimeUnit.SECONDS));
+            assertSame(failure, thrown.getCause());
             assertEquals(0, counts.written());
         } finally {
             releaseLookup.countDown();
+            releaseCleanup.countDown();
+            assertTrue(writer.join(Duration.ofSeconds(10)), "writer did not terminate after worker cleanup");
         }
     }
 
@@ -158,6 +193,48 @@ class DumpWriterLookaheadTest {
             releaseLookup.release();
             assertTrue(writer.join(Duration.ofSeconds(10)), "writer did not terminate after releasing lookup");
         }
+    }
+
+    @Test
+    void stalledInputRemainsOwnedByTheCallerAndCannotStartALookupAfterCancellation() throws Exception {
+        var started = new CountDownLatch(1);
+        var closed = new Semaphore(0);
+        var reader = new AtomicReference<Thread>();
+        var seen = new ArrayList<List<String>>();
+        var enrichment = new BatchEnrichment(ids -> {
+            seen.add(List.copyOf(ids));
+            return List.of();
+        }, images -> Map.of());
+        var settings = new DumpWriter.Settings(DumpWriter.Format.NDJSON, "de", 2, Set.of(), 1);
+        var counts = new DumpWriter.Counts();
+        var failure = new IOException("sink failed");
+        try (PicaSource source = new PicaSource() {
+            boolean first = true;
+            public String next() throws IOException {
+                if (first) {
+                    first = false;
+                    return record(PERSON);
+                }
+                reader.set(Thread.currentThread());
+                started.countDown();
+                closed.acquireUninterruptibly();
+                Thread.interrupted(); // Simulate an input that consumes the interruption.
+                return record(PLACE);
+            }
+            public void close() {
+                closed.release();
+            }
+        }) {
+            assertTimeoutPreemptively(Duration.ofSeconds(10), () ->
+                    assertSame(failure, assertThrows(IOException.class, () -> DumpWriter.writeJsonRecords(source, (id, json) -> {
+                        awaitLookup(started);
+                        throw failure;
+                    }, settings, enrichment, counts))));
+            assertTrue(reader.get().isAlive(), "only the caller closes this source");
+        }
+        assertTrue(reader.get().join(Duration.ofSeconds(10)), "worker did not terminate after input closed");
+        assertEquals(1, counts.read());
+        assertEquals(List.of(List.of(PERSON)), seen);
     }
 
     private static void awaitLookup(CountDownLatch started) throws IOException {

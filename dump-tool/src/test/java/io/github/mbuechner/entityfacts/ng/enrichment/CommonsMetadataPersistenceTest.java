@@ -16,11 +16,13 @@ import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.URLDecoder;
 import java.nio.file.Path;
+import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -126,11 +128,46 @@ class CommonsMetadataPersistenceTest {
             }
             return null;
         };
-        try (var jobs = Executors.newFixedThreadPool(2)) {
+        var jobs = Executors.newFixedThreadPool(2, Thread.ofVirtual().factory());
+        try {
             var first = jobs.submit(open);
             var second = jobs.submit(open);
             first.get(10, TimeUnit.SECONDS);
             second.get(10, TimeUnit.SECONDS);
+        } finally {
+            jobs.shutdownNow();
+            assertTrue(jobs.awaitTermination(5, TimeUnit.SECONDS), "Cache migration workers did not stop");
+        }
+    }
+
+    @Test
+    void canReuseTheCacheAfterACommitIsBlockedByAnotherReader() throws Exception {
+        Path database = directory.resolve("locked-cache.sqlite");
+        String title = "File:Locked.jpg";
+        var entry = new SqliteCommonsMetadataCache.Entry(NEW_IMAGE_INFO, Instant.now());
+        try (var cache = new SqliteCommonsMetadataCache(database)) {
+            // These PRAGMAs must run on the cache connection before a second connection is opened.
+            // Change only the test database, leaving the public cache API and its WAL default intact.
+            var field = SqliteCommonsMetadataCache.class.getDeclaredField("connection");
+            field.setAccessible(true);
+            try (var configure = ((Connection) field.get(cache)).createStatement()) {
+                configure.execute("PRAGMA journal_mode=DELETE");
+                configure.execute("PRAGMA busy_timeout=100");
+            }
+            try (var reader = DriverManager.getConnection("jdbc:sqlite:" + database);
+                 var sql = reader.createStatement()) {
+                reader.setAutoCommit(false);
+                try (var rows = sql.executeQuery("SELECT title FROM commons_metadata")) {
+                    assertFalse(rows.next());
+                }
+                // This read transaction allows writes in rollback-journal mode but holds up their COMMIT.
+                var failure = assertThrows(IOException.class, () -> cache.putAll(Map.of(title, entry)));
+                assertEquals(5, ((SQLException) failure.getCause()).getErrorCode() & 0xff); // SQLITE_BUSY
+                reader.rollback();
+                assertTrue(cache.getAll(List.of(title)).isEmpty());
+                cache.putAll(Map.of(title, entry));
+                assertEquals(Map.of(title, entry), cache.getAll(List.of(title)));
+            }
         }
     }
 
@@ -250,7 +287,10 @@ class CommonsMetadataPersistenceTest {
     }
 
     private static String titles(HttpExchange exchange) {
-        return URLDecoder.decode(exchange.getRequestURI().getRawQuery(), UTF_8).split("&titles=", 2)[1];
+        return Arrays.stream(exchange.getRequestURI().getRawQuery().split("&"))
+                .filter(pair -> pair.startsWith("titles="))
+                .map(pair -> URLDecoder.decode(pair.substring("titles=".length()), UTF_8))
+                .findFirst().orElseThrow();
     }
 
     private static void answer(HttpExchange exchange, int status, String json) throws IOException {

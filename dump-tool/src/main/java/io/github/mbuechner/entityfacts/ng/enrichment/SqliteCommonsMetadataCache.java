@@ -182,8 +182,16 @@ public final class SqliteCommonsMetadataCache implements Closeable {
                 connection.setAutoCommit(true);
             } catch (SQLException | RuntimeException failure) {
                 try {
-                    connection.rollback();
-                    connection.setAutoCommit(true);
+                    if (connection.getAutoCommit()) {
+                        // Xerial changes its JDBC flag before sending COMMIT. A busy COMMIT
+                        // leaves the SQLite transaction open, but JDBC rollback() rejects it.
+                        try (var recovery = connection.createStatement()) {
+                            recovery.execute("ROLLBACK");
+                        }
+                    } else {
+                        connection.rollback();
+                        connection.setAutoCommit(true);
+                    }
                 } catch (SQLException recoveryFailure) {
                     failure.addSuppressed(recoveryFailure);
                     closeAfterFailure(failure);

@@ -137,20 +137,23 @@ Project development assisted by OpenAI Codex (GPT-6).
 	    <!-- dateOfBirth -->
 	    <choose name="dateOfBirth">
 	
-	        <combine name="dateOfBirth" sameEntity="true" value="${birthDate}">
-	            <choose flushWith="060R" name="birthDate">
-	                <data source="060R.a">
-	                    <regexp match="$[DATEREGEXP]" />
-	                    <dateformat language="$[LANGUAGE]" />
-	                </data>
-	                <data source="060R.a" />
-	            </choose>
-	
-	            <data source="060R.b" />
-	
-	            <data source="060R.4">
-	                <equals string="datx" />
-	            </data>
+	        <!-- Birth and death may be catalogued separately. Publish the exact birthday only
+	             when a life-date field records a death, as in the original paired-field rule. -->
+	        <combine name="dateOfBirth" value="${birthDate}">
+	            <combine name="birthDate" value="${date}" sameEntity="true">
+	                <choose flushWith="060R" name="date">
+	                    <data source="060R.a">
+	                        <regexp match="$[DATEREGEXP]" />
+	                        <dateformat language="$[LANGUAGE]" />
+	                    </data>
+	                    <data source="060R.a" />
+	                </choose>
+	                <data source="060R.4"><equals string="datx" /></data>
+	            </combine>
+	            <combine name="deathKnown" value="true" sameEntity="true">
+	                <data source="060R.b" />
+	                <data source="060R.4"><whitelist><entry name="datl" /><entry name="datx" /></whitelist></data>
+	            </combine>
 	        </combine>
 	
 	        <combine name="dateOfBirth" sameEntity="true" value="${birthDate}">

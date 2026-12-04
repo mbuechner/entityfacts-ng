@@ -109,7 +109,9 @@ public final class SparkeySnapshot implements AutoCloseable {
     /**
      * Builds the index, including for an empty export, closes the files and publishes the pair
      * with one directory rename. Concurrent exports to the same name cannot overwrite a
-     * published pair because its directory is nonempty.
+     * published pair because its directory is nonempty. Java's atomic directory move can
+     * replace an empty directory created between the final check and the rename on POSIX.
+     * Leave the destination absent until this method returns.
      * @throws IOException if indexing, closing or atomic publication fails
      */
     public void publish() throws IOException {

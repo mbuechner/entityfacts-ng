@@ -86,6 +86,8 @@ public final class NdjsonIndexer {
      * spanning several reads needs a separate assembly buffer.
      */
     private static final class Lines {
+        // The UTF-8 bytes, decoded text and Sparkey value can coexist during indexing.
+        private static final long MAX_LINE_BYTES = Math.min(Integer.MAX_VALUE - 8L, Runtime.getRuntime().maxMemory() / 8);
         private final InputStream input;
         private final byte[] buffer = new byte[64 * 1024];
         private final CharsetDecoder utf8 = StandardCharsets.UTF_8.newDecoder();
@@ -121,6 +123,10 @@ public final class NdjsonIndexer {
                     }
                 }
                 int length = cursor - start;
+                long payloadBytes = (fragments == null ? 0L : fragments.size()) + length - (carriageReturn ? 1 : 0);
+                if (payloadBytes > MAX_LINE_BYTES) {
+                    throw new IOException("JSON-LD record exceeds the " + MAX_LINE_BYTES + "-byte limit for this JVM heap");
+                }
                 if (cursor < end) {
                     cursor++;
                     if (fragments == null) return decode(buffer, start, length);

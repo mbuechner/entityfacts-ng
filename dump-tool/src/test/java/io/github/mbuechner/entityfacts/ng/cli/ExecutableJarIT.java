@@ -521,7 +521,7 @@ class ExecutableJarIT {
         assertEquals("event", array.get(1).required("@type").asString());
         String previous = Files.readString(target);
         writeInput(List.of(record(ORGANISATION), "invalid PICA record"));
-        var invalid = run("--offline", "--batch-size", "1", "--output", target.toString());
+        var invalid = run("--offline", "--format", "array", "--batch-size", "1", "--output", target.toString());
         assertNotEquals(0, invalid.exit());
         assertFalse(invalid.errors().isBlank());
         assertEquals(previous, Files.readString(target));
@@ -587,6 +587,21 @@ class ExecutableJarIT {
                 assertEquals(1, rows.getInt(1));
             }
         }
+    }
+
+    @Test
+    void reportsThePhysicalLineWhenARecordExceedsTheIndexingHeapBudget() throws Exception {
+        Path input = directory.resolve("oversize.ndjson");
+        try (var file = Files.newOutputStream(input)) {
+            file.write("{\"@id\":\"https://d-nb.info/gnd/123\"}\n{".getBytes(UTF_8));
+            byte[] spaces = " ".repeat(64 * 1024).getBytes(UTF_8);
+            for (int block = 0; block < 128; block++) file.write(spaces);
+        }
+        var result = launch(Map.of(), List.of("-Xmx64m", "-jar", JAR.toString()),
+                "--input", input.toString(), "--format", "sparkey", "--output", "large.index");
+        assertEquals(1, result.exit(), result.errors());
+        assertTrue(result.errors().contains("NDJSON line 2: JSON-LD record exceeds"), result.errors());
+        assertFalse(Files.exists(directory.resolve("large.index")));
     }
 
     private void writeInput(List<String> records) throws IOException {

@@ -42,6 +42,8 @@ Project development assisted by OpenAI Codex (GPT-6).
                         <compose prefix="&#8211;" />
 		            </data>
 	           </combine>
+               <data name="date" source="060R.a"><compose postfix="&#8211;" /></data>
+               <data name="date" source="060R.b"><compose prefix="&#8211;" /></data>
                <data name="date" source="060R.c" />
                <data name="date" source="060R.d" />
 	        </choose>

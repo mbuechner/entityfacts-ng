@@ -21,7 +21,7 @@ Project development assisted by OpenAI Codex (GPT-6).
 
 		<!-- valid -->
 		<data name="valid" source="_id">
-			<timestamp format="yyyy-MM-dd'T'HH:mm:ss'Z'" /> <!-- Bug in Timestamp Modul -->
+			<timestamp format="yyyy-MM-dd'T'HH:mm:ss'Z'" language="en" timezone="UTC" />
 		</data>
 
 		<!-- license -->

@@ -205,8 +205,12 @@ class CatmirDumpIT {
         var result = run("--catmir-url", endpoint, "--format", "pica", "--offline", "--output", "selection.pica");
         assertEquals(0, result.exit(), result.log());
         assertTrue(result.log().contains("CATMIR_URL="), result.log());
+        var invalid = run("--catmir-url", endpoint + " invalid", "--format", "pica", "--output", "selection.pica");
+        assertNotEquals(0, invalid.exit());
+        assertTrue(invalid.log().contains("Invalid URI in CATMIR_URL"), invalid.log());
         for (String secret : List.of("private-user", "private-password", "private-query-value")) {
             assertFalse(result.log().contains(secret));
+            assertFalse(invalid.log().contains(secret));
         }
     }
 

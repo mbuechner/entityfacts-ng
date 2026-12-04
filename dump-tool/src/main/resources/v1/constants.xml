@@ -9,5 +9,5 @@ Project development assisted by OpenAI Codex (GPT-6).
 	<var name="THUMBWIDTH" value="270" />
 	<var name="GND_BASE"   value="https://d-nb.info/gnd/" />
 	<var name="LICENSE"    value="https://creativecommons.org/publicdomain/zero/1.0/" />
-	<var name="DATEREGEXP" value="^((([0]?|[12])[0-9])|([3][01]))[.](([0]?[1-9])|([1][012]))[.][0-9]{2,4}$" />
+	<var name="DATEREGEXP" value="^(0?[1-9]|[12][0-9]|3[01])[.](0?[1-9]|1[0-2])[.][0-9]{1,4}$" />
 </vars>
