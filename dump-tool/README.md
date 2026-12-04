@@ -99,3 +99,17 @@ Wiederholbare Felder sind bei jedem Vorkommen Arrays. Eine einzelne Wirkungszeit
 Der Indexer übernimmt die UTF-8-Zeile ohne Zeilentrenner. Pro Zeile stehen bis zu einem Achtel des maximalen JVM-Heaps zur Verfügung. Bei Überschreitung nennt der Abbruch die Zeilennummer. Mit `java -Xmx…` lässt sich der Heap für große Einzelsätze anpassen. Unter `<GND-ID>` liegt das JSON-LD, unter `etag:<GND-ID>` dessen SHA-256. Bei mehrfacher ID gewinnt die letzte passende Zeile. Für das aktuelle Ausgabeformat und die Bereinigung um Umlenkungen und Löschungen den JSON-LD-Export aus PICA und anschließend den Indexaufbau erneut ausführen. [HTTP-Semantik](../service/README.md)
 
 Das Index-Zielverzeichnis erst vom Export anlegen lassen. Die fertigen Dateien erscheinen zusammen durch ein atomares Umbenennen. Manche Dateisysteme ersetzen dabei ein leeres Verzeichnis, das zeitgleich unter demselben Namen angelegt wurde.
+
+## Mapping-Änderungen in v0.4.4
+
+Der Code-Review für `v0.4.4` führte zu fünf Änderungen gegenüber `v0.4.3`. Die Beispiele zeigen, was ein neuer Export aus denselben PICA-Daten erzeugt.
+
+| Regel | Änderung im JSON-LD |
+|---|---|
+| [Geografika](src/main/resources/v1/place.xml) | In `060R` mit `$4=dats` ergibt ein einzelnes `$a1900` den Wert `1900–`, ein einzelnes `$b1931` den Wert `–1931`. Zuvor brauchte ein Zeitraum beide Endpunkte. Auch der offene Zeitraum hat Vorrang vor `$c` und `$d` desselben Feldes. |
+| [Personen](src/main/resources/v1/person.xml) | Für das genaue Geburtsdatum aus `datx` genügt jetzt eine Todesangabe (`$b`) in einem beliebigen `060R` mit `$4=datl` oder `datx` desselben Datensatzes. Zuvor musste sie im selben `datx`-Feld stehen. So wird im Test aus `1901` der Wert `3. April 1901`. Fehlt die Todesangabe, greift weiterhin das Geburtsdatum aus `datl`, sofern vorhanden. |
+| [Datumsformat](src/main/resources/v1/constants.xml) | Einstellige Jahreszahlen werden mitformatiert. Auf Deutsch wird aus `01.02.7` der Wert `1. Februar 7`. Tag `0` oder `00` bleibt als Originalangabe erhalten, etwa `00.02.1910`. |
+| [Ländercodes](src/main/resources/v1/maps.xml) | Für `XA-MK` wechselt die deutsche Bezeichnung von `Makedonien` zu `Nordmazedonien`. |
+| [Zeitstempel](src/main/resources/v1/header.xml) | `describedBy.valid` verwendet explizit den gregorianischen Kalender und UTC. Damit passt die Uhrzeit auch bei abweichenden JVM-Einstellungen zum abschließenden `Z`. |
+
+Die Regressionstests verwenden synthetische PICA-Datensätze. [Testfälle](src/test/java/io/github/mbuechner/entityfacts/ng/mapping/MappingDatesTest.java) · [Diff der Mapping-Änderungen](https://github.com/mbuechner/entityfacts-ng/commit/c35702a55f5edcf7108099504b7a8cadd2aefebc)

@@ -19,7 +19,8 @@ Project development assisted by OpenAI Codex (GPT-6).
 	<entity name="describedBy" flushWith="007K">
 		<call-macro name="get-url-of-document" />
 
-		<!-- valid -->
+		<!-- Since v0.4.4 the timestamp uses an explicit locale for the Gregorian year
+		     and UTC for the literal Z, regardless of the JVM defaults. -->
 		<data name="valid" source="_id">
 			<timestamp format="yyyy-MM-dd'T'HH:mm:ss'Z'" language="en" timezone="UTC" />
 		</data>

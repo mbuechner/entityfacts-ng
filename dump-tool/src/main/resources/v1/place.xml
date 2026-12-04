@@ -28,6 +28,9 @@ Project development assisted by OpenAI Codex (GPT-6).
     <call-macro name="dates-from-060R" label="dateOfTermination[]"   subfield="b"  filter="datb"  />     
     <call-macro name="dates-from-060R" label="dateOfEstablishmentAndTermination[]" filter="datb" subfield="d" />    
 
+    <!-- Each 060R with $4=dats contributes at most one interval. Since v0.4.4 a lone
+         $a or $b gives an open interval (1900– or –1931). As with a complete range,
+         it takes precedence over $c and $d in that field. -->
     <entity name="dateOfProduction[]" flushWith="record">
         <combine name="" value="${date}" reset="true" sameEntity="true">
 	        <if>

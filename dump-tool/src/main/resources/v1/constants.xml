@@ -9,5 +9,7 @@ Project development assisted by OpenAI Codex (GPT-6).
 	<var name="THUMBWIDTH" value="270" />
 	<var name="GND_BASE"   value="https://d-nb.info/gnd/" />
 	<var name="LICENSE"    value="https://creativecommons.org/publicdomain/zero/1.0/" />
+	<!-- Since v0.4.4 a one-digit year also qualifies for localized formatting (01.02.7).
+	     Day 0 or 00 falls through to the original text so an unknown day stays visible. -->
 	<var name="DATEREGEXP" value="^(0?[1-9]|[12][0-9]|3[01])[.](0?[1-9]|1[0-2])[.][0-9]{1,4}$" />
 </vars>

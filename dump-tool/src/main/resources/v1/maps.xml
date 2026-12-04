@@ -104,6 +104,8 @@ Project development assisted by OpenAI Codex (GPT-6).
         <entry name="XA-MC" value="Monaco" />
         <entry name="XA-MD" value="Moldawien" />
         <entry name="XA-ME" value="Montenegro" />
+        <!-- v0.4.4 adopted the German GND country label Nordmazedonien for XA-MK.
+             Earlier dumps displayed Makedonien for the same code. -->
         <entry name="XA-MK" value="Nordmazedonien" />
         <entry name="XA-MT" value="Malta" />
         <entry name="XA-NL" value="Niederlande" />

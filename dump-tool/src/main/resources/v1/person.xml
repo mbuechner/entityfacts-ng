@@ -137,8 +137,10 @@ Project development assisted by OpenAI Codex (GPT-6).
 	    <!-- dateOfBirth -->
 	    <choose name="dateOfBirth">
 	
-	        <!-- Birth and death may be catalogued separately. Publish the exact birthday only
-	             when a life-date field records a death, as in the original paired-field rule. -->
+	        <!-- v0.4.3 required birth ($a) and death ($b) in the same datx field.
+	             Since v0.4.4 the datx birth date can use a $b from a separate datl or datx
+	             field in this record. A datw end date refers to activity. Without a death
+	             entry in the life dates, the following datl branch supplies $a if present. -->
 	        <combine name="dateOfBirth" value="${birthDate}">
 	            <combine name="birthDate" value="${date}" sameEntity="true">
 	                <choose flushWith="060R" name="date">
