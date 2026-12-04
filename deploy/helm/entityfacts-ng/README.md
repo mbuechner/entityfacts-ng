@@ -161,11 +161,21 @@ refresh:
 
 **Claim wechseln.** CronJob pausieren, manuelle Läufe aussetzen und das Journal abschließen. Den alten PVC schreibgeschützt neben den neuen mounten. `rsync -aH /source/ /target/` erhält Archiv-Hardlinks und Gruppenrechte. Mit `test /target/entityfacts.ndjson.gz -ef /target/releases/<release>/entityfacts.ndjson.gz` prüfen. Den neuen PVC als `refresh.storage.dumps.existingClaim` setzen, den Zugriffsmodus passend einstellen und das Upgrade mit `--dry-run=server` prüfen. Beim Umstieg `refresh.suspend=true` setzen, manuell testen und dann den Zeitplan wieder aktivieren. Ein bestehender RWO-Claim erlaubt nur Betrieb auf einem gemeinsamen Node.
 
-**Im Job-Log mitlesen.** Unter **Workloads → Jobs** den Job und dann seinen Pod öffnen. Im Reiter **Logs** steht der aktuelle Schritt am Zeilenanfang. Per CLI liefert `oc logs -f --timestamps job/<jobname>` zusätzlich die Uhrzeit. So sieht ein gekürzter Lauf aus.
+**Im Job-Log mitlesen.** Unter **Workloads → Jobs** den Job und dann seinen Pod öffnen oder per CLI `oc logs -f job/<jobname>` mitlesen. Der Runner kündigt jeden Schritt an. Dazwischen steht das Originalprotokoll des Dump-Tools mit Zeitstempel, Konfiguration, Fortschritt, Warnungen und Schlussbilanz. So sieht die Bilanz für JSON-LD mit Beispielzahlen aus.
 
 ```text
-download: Reading GND records from the CATMIR PICA+ stream (offline expansion)
-download: In progress | PICA records read=112193 | selected PICA records written=82028 | elapsed=30s
+jsonld: Starting JSON-LD export from gnd-auswahl.pica.gz to entityfacts.ndjson.gz
+2026-12-04T15:15:30.000Z INFO Dump complete | Written 5433 | PICA 7168 read | MySQL 10240 rows (7 queries) | Wikimedia 12 HTTP requests (2 retries, 2 failed, 0 failed batches) | Commons metadata 37 found, 1 missing | SQLite active (28 hits, 1 negative hits, 9 misses) | 30.0 s | 181.1 records/s
+2026-12-04T15:15:30.001Z INFO Total elapsed time: 00:00:30.001
+```
+
+`HTTP requests` zählt alle Commons-Versuche einschließlich Wiederholungen. Im Beispiel schlugen zwei Versuche fehl. Am Ende waren alle Anfragegruppen erfolgreich. `failed batches` zählt endgültig gescheiterte Anfragegruppen. Dann bricht der Export ab. `Dump stopped` zeigt den letzten Zählerstand, `ERROR Dump aborted` die Ursache. `missing` zählt Titel ohne Metadaten.
+
+Der Runner verlangt für jeden Schritt Exitcode `0` und die Schlussmeldung `Dump complete`. Vor dem Imagebau gleicht er die Zahl exportierter JSON-LD-Zeilen mit den gelesenen und indizierten Zeilen ab. Im Konfigurationsblock sind Eingabepfade sichtbar. Für die Datenbankverbindung meldet das Dump-Tool nur `set` oder `missing`.
+
+Nach Export und Indexaufbau meldet der Runner den Status von Build, Rollout und Veröffentlichung.
+
+```text
 build: ef-daily-17 phase=Running | elapsed=60s
 rollout: Deployment ef-daily replicas desired=1 total=2 updated=1 ready=1 available=1 | elapsed=12s
 publish: Release 20261204-145429-e01ab74d041c is live | download=/dumps/entityfacts.ndjson.gz

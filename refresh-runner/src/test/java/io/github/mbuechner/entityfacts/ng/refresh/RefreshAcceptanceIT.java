@@ -8,6 +8,7 @@ package io.github.mbuechner.entityfacts.ng.refresh;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -26,12 +27,14 @@ import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 import java.util.zip.GZIPInputStream;
 
+import com.sun.net.httpserver.HttpServer;
 import io.github.mbuechner.entityfacts.ng.refresh.openshift.CandidateProbe;
 import io.github.mbuechner.entityfacts.ng.refresh.openshift.Deadline;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import tools.jackson.databind.json.JsonMapper;
 
+import static java.nio.charset.StandardCharsets.ISO_8859_1;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -49,19 +52,51 @@ class RefreshAcceptanceIT {
     private Path profiles;
 
     @Test
-    void reportsStoppedDownloadWithoutExposingPrivateProfileValues() throws Exception {
-        for (String profile : PROFILES) {
-            Path dir = Files.createDirectories(temp.resolve("jobs").resolve(profile));
-            Files.writeString(dir.resolve(".env"), profile.equals("download") ? "INPUT=private-fixture.pica\n" : "");
+    void streamsToolProgressBeforeCatmirRespondsAndReportsTheFailureWithoutItsAccessToken() throws Exception {
+        String progress = " INFO Dump progress | Written 0 | PICA 0 read | CATMIR pending";
+        var catmir = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        try {
+            catmir.createContext("/records", exchange -> {
+                try (exchange) {
+                    // Bound the wait so a regression in live logging yields a diagnostic instead of a deadlock.
+                    long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+                    while (System.nanoTime() < deadline) {
+                        if (Files.readString(temp.resolve("runner.log"), ISO_8859_1).contains(progress)) {
+                            exchange.sendResponseHeaders(503, -1);
+                            return;
+                        }
+                        try {
+                            Thread.sleep(25);
+                        } catch (InterruptedException interrupted) {
+                            Thread.currentThread().interrupt();
+                            return;
+                        }
+                    }
+                    exchange.sendResponseHeaders(504, -1);
+                }
+            });
+            catmir.start();
+            Files.createDirectories(temp.resolve("data"));
+            String profileText = "DUMP_PROGRESS_INTERVAL_SECONDS=1\nCATMIR_URL=http://127.0.0.1:"
+                    + catmir.getAddress().getPort() + "/records?token=private-fixture-token\n";
+            for (String profile : PROFILES) {
+                Path dir = Files.createDirectories(temp.resolve("jobs").resolve(profile));
+                Files.writeString(dir.resolve(".env"), profile.equals("download") ? profileText : "");
+            }
+            var failure = assertThrows(IOException.class,
+                    () -> generateFixture(temp.resolve("entityfacts.ndjson.gz"), temp.resolve("index"), temp));
+            String report = failure.getMessage();
+            assertTrue(report.contains(progress), report);
+            assertTrue(report.contains(" INFO Dump stopped | Written 0 | PICA 0 read | CATMIR pending"), report);
+            assertTrue(report.contains(" ERROR Dump aborted: CATMIR returned HTTP 503"), report);
+            assertTrue(report.contains(" INFO Total elapsed time:"), report);
+            assertTrue(report.contains("download: Failed (exit code 1)"), report);
+            assertFalse(report.contains(" INFO Dump complete"), report);
+            assertFalse(report.contains("jsonld: Starting"), report);
+            assertFalse(report.contains("private-fixture-token"), report);
+        } finally {
+            catmir.stop(0);
         }
-        var failure = assertThrows(IOException.class,
-                () -> generateFixture(temp.resolve("entityfacts.ndjson.gz"), temp.resolve("index"), temp));
-        String report = failure.getMessage();
-        assertTrue(report.contains("download: Failed (exit code 1) | PICA records read=0"), report);
-        assertTrue(report.contains("download: Reading GND records from the configured PICA+ file"), report);
-        assertFalse(report.contains("Completed"), report);
-        assertFalse(report.contains("jsonld: Starting"), report);
-        assertFalse(report.contains("private-fixture"), report);
     }
 
     @Test
@@ -74,6 +109,11 @@ class RefreshAcceptanceIT {
         try (var cluster = new LocalCluster(temp, dumps)) {
             var store = new TestStore(dumps, cluster);
             run(store, "fixture-a", 2);
+            String log = Files.readString(temp.resolve("fixture-a/runner.log"));
+            assertTrue(log.contains(" INFO Dump complete | Written 1 | PICA 1 read | MySQL 0 rows (0 queries)"
+                    + " | Wikimedia 0 HTTP requests (0 retries, 0 failed, 0 failed batches)"
+                    + " | Commons metadata 0 found, 0 missing | SQLite off | "), log);
+            assertTrue(log.contains(" INFO Dump complete | Written 1 | NDJSON 1 read | "), log);
             assertFalse(Files.exists(temp.resolve("fixture-a/data/gnd-auswahl.pica.gz")));
             assertTrue(Files.isRegularFile(temp.resolve("fixture-a/data/source.pica")));
             verifyPublication("first", "fixture-a", 1, dumps, cluster);
