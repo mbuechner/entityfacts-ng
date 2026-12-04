@@ -7,6 +7,12 @@ on:
   push:
     tags:
       - 'chart-v*'
+  workflow_dispatch:
+    inputs:
+      chart_tag:
+        description: 'Existing chart release tag (for example chart-v0.4.0)'
+        type: string
+        required: true
 
 permissions: {}
 
@@ -19,8 +25,19 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+    env:
+      CHART_TAG: ${{ inputs.chart_tag || github.ref_name }}
     steps:
+      - name: Validate release tag
+        shell: bash
+        run: |
+          if [[ "$CHART_TAG" != chart-v?* ]] || ! git check-ref-format "refs/tags/$CHART_TAG"; then
+            echo 'Expected a chart release tag such as chart-v0.4.0.' >&2
+            exit 1
+          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && format('refs/tags/{0}', inputs.chart_tag) || github.sha }}
       - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
         with:
           version: v4.3.2
@@ -38,11 +55,11 @@ jobs:
             git worktree add --orphan -b gh-pages "$store"
           fi
 
-          bash .github/package-chart.sh deploy/helm/entityfacts-ng "$GITHUB_REF_NAME" "$store"
+          bash .github/package-chart.sh deploy/helm/entityfacts-ng "$CHART_TAG" "$store"
           git -C "$store" add -- '*.tgz' index.yaml
           if ! git -C "$store" diff --cached --quiet; then
             git -C "$store" -c user.name='github-actions[bot]' -c 'user.email=' \
-              commit -m "Publish $GITHUB_REF_NAME"
+              commit -m "Publish $CHART_TAG"
             git -C "$store" push origin HEAD:refs/heads/gh-pages
           fi
 

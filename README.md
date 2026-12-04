@@ -56,4 +56,12 @@ Maven baut die Software einmal pro Version. Beim täglichen Lauf baut OpenShift 
 | Service-Image lokal bauen | [Podman](deploy/container/README.md) |
 | Helm-Chart beziehen, installieren oder veröffentlichen | [Chart und Betrieb auf OpenShift](deploy/helm/entityfacts-ng/README.md) |
 
+## Helm-Release manuell starten
+
+Unter **Actions → Publish Helm chart → Run workflow** den Branch `main` wählen und bei `chart_tag` den vorhandenen Release-Tag eintragen, etwa `chart-v0.4.0`. Der Workflow liest das Chart vom Tag. Existiert das Archiv bereits auf `gh-pages`, prüft er den Inhalt und verwendet es bei Übereinstimmung erneut. Anschließend veröffentlicht er den Index und alle Chart-Archive auf GitHub Pages.
+
+```sh
+gh workflow run publish-chart.yml --ref main -f chart_tag=chart-v0.4.0
+```
+
 Der Projektcode steht unter der Apache-Lizenz 2.0. Hinweise zu den Mapping-Urhebern und Beispieldaten finden sich im Projektvermerk. [Lizenz](LICENSE) · [Urheber und Datenquellen](NOTICE)
