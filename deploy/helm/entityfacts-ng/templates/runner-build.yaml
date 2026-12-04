@@ -83,6 +83,7 @@ spec:
       dockerfilePath: deploy/runner/Containerfile.source
   # A first-install CronJob may already exist when the cluster publishes the image.
   postCommit:
+    command: ["java", "-jar", "/opt/entityfacts-ng/entityfacts-ng-refresh.jar"]
     args: ["--help"]
   output:
     to:

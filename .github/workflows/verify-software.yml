@@ -38,9 +38,14 @@ jobs:
           export PATH="$JAVA_HOME/bin:$PATH"
           podman pull docker.io/library/amazoncorretto:25-headless
           mvn -B -ntp -Ppodman-acceptance clean verify
-      - name: Build the runner from source and check its entry point
+      - name: Build the runner and test its build hook and entry point
         shell: bash
         run: |
           image=localhost/entityfacts-ng-refresh:smoke
           podman build --format oci -f deploy/runner/Containerfile.source -t "$image" .
+          # The OpenShift Docker strategy runs the post-commit command as a build step.
+          hook=$(helm template smoke deploy/helm/entityfacts-ng --show-only templates/runner-build.yaml |
+            yq -er 'select(.kind == "BuildConfig" and .spec.source.type == "Git") |
+              (.spec.postCommit.command + .spec.postCommit.args) | join(" ")')
+          printf 'FROM %s\nRUN %s\n' "$image" "$hook" | podman build --pull=never --network=none -
           podman run --pull=never --rm --network none --read-only --user 39722:0 "$image" --help
