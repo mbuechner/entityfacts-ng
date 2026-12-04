@@ -1,0 +1,180 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+SPDX-License-Identifier: Apache-2.0
+Transformations by Karaca Kocer and Tracy Arndt.
+Project contact: Michael Büchner, Deutsche Digitale Bibliothek (https://github.com/mbuechner)
+Project development assisted by OpenAI Codex (GPT-6).
+-->
+<rules xmlns="http://www.culturegraph.org/metamorph" xmlns:xi="http://www.w3.org/2001/XInclude">
+    <!-- type information -->
+    <data name="\@type" source="_id">
+        <constant value="place" />
+    </data>
+        
+    <call-macro name="name-from-065x" label="preferredName" field_name="065A" />
+        
+    <entity name="variantName[]" flushWith="record">
+            <call-macro name="name-from-065x" label="" field_name="065@" />
+            <call-macro name="name-from-065x" label="" field_name="065P" />
+    </entity>
+    
+    <call-macro name="get-location-from-037H" />
+        
+    <call-macro name="get-associated-country-array-from-042B" />
+    
+    <call-macro name="dates-from-060R" label="dateOfEstablishment[]" subfield="a"  filter="datb" />     
+    <call-macro name="dates-from-060R" label="dateOfTermination[]"   subfield="b"  filter="datb"  />     
+    <call-macro name="dates-from-060R" label="dateOfEstablishmentAndTermination[]" filter="datb" subfield="d" />    
+
+    <entity name="dateOfProduction[]" flushWith="record">
+        <combine name="" value="${date}" reset="true" sameEntity="true">
+	        <if>
+	            <data source="060R.4">
+	                <equals string="dats" />
+	            </data>
+	        </if>
+	        <choose flushWith="060R">
+	           <combine name="date" value="${subfield_a}${subfield_b}" reset="true" sameEntity="true">
+		            <data name="subfield_a" source="060R.a" />
+		            <data name="subfield_b" source="060R.b" >
+                        <compose prefix="&#8211;" />
+		            </data>
+	           </combine>
+               <data name="date" source="060R.c" />
+               <data name="date" source="060R.d" />
+	        </choose>
+        </combine>
+    </entity>
+ 
+    <entity name="architect[]" flushWith="record">
+        <entity name="" flushWith="02[89]R" reset="true" sameEntity="true">
+            <if>
+                <data source="02[89]R.4">
+                    <equals string="arch"/>
+                </data>
+            </if>           
+            <call-macro name="get-id-from-field" field_name="02[89]R.0" /> 
+            <call-macro name="name-from-028x" label="preferredName" field_name="028R" /> 
+            <call-macro name="name-from-029x" label="preferredName" field_name="029R" />
+        </entity>
+    </entity>
+
+    <entity name="relatedPerson[]" flushWith="record">
+        <entity name="" flushWith="028R" reset="true" sameEntity="true">
+            <if>
+                <data source="028R.4">
+                    <whitelist>
+                        <entry name="befr" />
+                        <entry name="besi" />
+                        <entry name="bilh" />
+                        <entry name="feie" />
+                        <entry name="rela" />
+                    </whitelist>
+                </data>
+            </if>          
+            <call-macro name="get-id-from-field"  field_name="028R.0" />
+            <call-macro name="name-from-028x" label="preferredName" field_name="028R" />
+        </entity>
+    </entity>
+
+    <entity name="associatedPlace[]" flushWith="record">
+        <entity name="" flushWith="065R" reset="true" sameEntity="true">
+            <if>
+                <data source="065R.4">
+                    <whitelist>
+                        <entry name="orta" />
+                        <entry name="geoa" />
+                        <entry name="nazw" />
+                        <entry name="punk" />
+                        <entry name="rela" />
+                        <entry name="vbal" />
+                    </whitelist>
+                </data>
+            </if>          
+            <call-macro name="get-id-from-field"  field_name="065R.0" />
+            <call-macro name="name-from-065x" label="preferredName" field_name="065R" />
+        </entity>
+    </entity>
+
+    <entity name="predecessor[]" flushWith="record">
+        <entity name="" flushWith="065R" reset="true" sameEntity="true">
+            <if>
+                <data source="065R.4">
+                    <equals string="vorg"/>
+                </data>
+            </if>          
+            <call-macro name="get-id-from-field"  field_name="065R.0" />
+            <call-macro name="name-from-065x" label="preferredName" field_name="065R" />
+        </entity>
+    </entity>
+
+    <entity name="successor[]" flushWith="record">
+        <entity name="" flushWith="065R" reset="true" sameEntity="true">
+            <if>
+                <data source="065R.4">
+                    <equals string="nach"/>
+                </data>
+            </if>          
+            <call-macro name="get-id-from-field"  field_name="065R.0" />
+            <call-macro name="name-from-065x" label="preferredName" field_name="065R" />
+        </entity>
+    </entity>
+    
+    <entity name="isPartOf[]" flushWith="record">
+        <entity name="" flushWith="065R" reset="true" sameEntity="true">
+            <if>
+                <data source="065R.4">
+                    <whitelist>
+                        <entry name="adue" />
+                        <entry name="obpa" />
+                    </whitelist>
+                </data>
+            </if>          
+            <call-macro name="get-id-from-field"  field_name="065R.0" />
+            <call-macro name="name-from-065x" label="preferredName" field_name="065R" />
+        </entity>
+    </entity>
+    
+<!-- Entfernt wegen https://jira.dnb.de/browse/LDSD-175
+    <entity name="broaderTermPartitive[]" flushWith="record">
+        <entity name="" flushWith="065R" reset="true" sameEntity="true">
+            <if>
+                <data source="065R.4">
+                    <equals string="obpa"/>
+                </data>
+            </if>          
+            <call-macro name="get-id-from-field"  field_name="065R.0" />
+            <call-macro name="name-from-065x" label="preferredName" field_name="065R" />
+        </entity>
+    </entity>
+ -->
+    <call-macro name="get-isA-array" />
+ <!-- 
+    <entity name="isA[]" flushWith="record">
+        <entity name="" flushWith="041R" reset="true" sameEntity="true">
+            <if>
+                <data source="041R.4">
+                    <equals string="obin"/>
+                </data>
+            </if>          
+            <call-macro name="get-id-from-field"  field_name="041R.0" />
+            <call-macro name="name-from-041x" label="preferredName" field_name="041R" />
+        </entity>
+    </entity>
+ -->        
+    <entity name="relatedSubject[]" flushWith="record">
+        <entity name="" flushWith="041R" reset="true" sameEntity="true">
+            <if>
+                <data source="041R.4">
+                    <not-equals string="obin"/>
+                </data>
+            </if>          
+            <call-macro name="get-id-from-field"  field_name="041R.0" />
+            <call-macro name="name-from-041x" label="preferredName" field_name="041R" />
+        </entity>
+    </entity>
+
+    <call-macro name="biographicalOrHistoricalInformation" />
+
+    <call-macro name="get-homepage-array" />
+</rules>

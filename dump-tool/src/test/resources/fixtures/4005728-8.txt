@@ -1,0 +1,43 @@
+002@ $0Tg
+003@ $0040057288
+003U $ahttp://d-nb.info/gnd/4005728-8
+007K $agnd$04005728-8
+037H $Ad$dE013.416669$eE013.416669$fN052.500000$gN052.500000$uhttps://sws.geonames.org/2950157
+041R $aBerliner$4rela$04442496-6
+042B $aXA-DE-BE
+050E $aHomepage$uhttps://www.berlin.de/
+050G $bHauptstadt und Bundesland; 1237 (Cölln) bzw. 1244 (Berlin) urkundl. erwähnt, 1230/40 bzw. nach 1250 Stadtrecht, 1307 Union, 1370 gemeinsamer Rat, 1432 Vereinigung der Doppelstadt
+060R $a03.10.1990$4datb
+060R $b1948$4datb
+065@ $aGroßberlin
+065@ $aGroß-Berlin
+065@ $aHaupt-und Residenz-Stadt Berlin
+065@ $aReichshauptstadt Berlin
+065@ $aBerlino
+065@ $aBerolino
+065@ $aStadtgemeinde Berlin
+065@ $aHauptstadt Berlin
+065@ $aBirlīn
+065@ $aBarlīn
+065@ $aBerolinon
+065@ $aLand Berlin
+065@ $aColoniae Brandenburgicae
+065@ $aBerlinum
+065@ $aVerolino
+065@ $aBerolinum
+065@ $aCölln an der Spree
+065@ $aColonia Brandenburgica
+065@ $aColonia Marchica
+065@ $aCöln an der Spree
+065@ $a"Besonderes Gebiet" Berlin
+065@ $aGross-Berlin
+065@ $aBerlin
+065@ $aBerlin
+065@ $a柏林
+065A $aBerlin
+065R $aBerlin (Ost)$4geoa$04087295-6
+065R $aBerlin (West)$4geoa$04069304-1
+065R $aBerlin (Amerikanischer Sektor)$4geoa$04681700-1
+065R $aBerlin (Britischer Sektor)$4geoa$04730027-9
+065R $aBerlin (Französischer Sektor)$4geoa$04778239-0
+065R $aBerlin (Sowjetischer Sektor)$4geoa$0142541-9

@@ -1,0 +1,428 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+SPDX-License-Identifier: Apache-2.0
+Transformations by Karaca Kocer and Tracy Arndt.
+Project contact: Michael Büchner, Deutsche Digitale Bibliothek (https://github.com/mbuechner)
+Project development assisted by OpenAI Codex (GPT-6).
+-->
+<macros xmlns="http://www.culturegraph.org/metamorph">
+	
+    <macro name="get-id-from-field">
+        <data name="@id" source="$[field_name]">
+            <compose prefix="$[GND_BASE]"/>
+        </data>
+    </macro>
+
+    <macro name="get-url-of-document">
+        <data name="@id" source="007K.0">
+            <compose prefix="$[BASE_URL]"/>
+        </data>
+    </macro>
+    
+	<macro name="dates-from-060R">
+		<entity name="$[label]" flushWith="record">
+			<combine name="" value="${date}" reset="true" sameEntity="true">
+				<if>
+					<data source="060R.4">
+						<equals string="$[filter]" />
+					</data>
+				</if>
+				<choose flushWith="060R">
+	                <data name="date" source="060R.$[subfield]">
+                        <regexp match="$[DATEREGEXP]" />
+	                    <dateformat language="$[LANGUAGE]" />
+	                </data>
+	                <data name="date" source="060R.$[subfield]" />
+				</choose>
+			</combine>
+		</entity>
+	</macro>
+	
+	<macro name="unformatted-date-array-from-060R">
+        <entity name="$[label]" flushWith="record">
+            <concat delimiter="" name="" flushWith="060R" reset="true">
+                <if>
+                    <data source="060R.4">
+                        <equals string="$[filter]" />
+                    </data>
+                </if>       
+                 <data source="060R.d" />
+                 <data source="060R.c" >
+                     <compose prefix=" " />                
+                 </data>
+                 <data source="060R.a" >
+                     <compose prefix=" " />                
+                 </data>
+                 <data source="060R.b" >
+                     <compose prefix="-" />                
+                 </data>
+                 <postprocess>
+                     <trim />
+                 </postprocess>
+            </concat>
+         </entity>
+	</macro>
+    
+	<macro name="places-from-065R">
+		<entity name="$[label]" flushWith="record">
+			<entity name="" reset="true" sameEntity="true" flushWith="065R">
+				<if>
+					<data source="065R.4">
+						<equals string="$[filter]" />
+					</data>
+				</if>       
+	            <call-macro name="get-id-from-field"  field_name="065R.0" />
+				<combine flushWith="065R" name="preferredName" reset="true" value="${subfield_a}${subfield_z}${subfield_g}">
+		        	<data name="subfield_a" source="065R.a" />
+	                <data name="subfield_z" source="065R.z">
+	                	<compose prefix=" (" postfix=")" />
+	                </data>
+	                <data name="subfield_g" source="065R.g">
+	                	<compose prefix=" (" postfix=")" />
+	                </data>
+		            <postprocess>
+		                <trim />
+		            </postprocess>
+		       </combine>
+	       </entity>
+		</entity>
+	</macro>
+
+	<!-- Used for Academic Degree and Titel Of Nobility -->
+    <macro name="data-from-041R">
+    	<combine  name="" flushWith="041R" value="${subfield_a}${subfield_g}" reset="true">
+	        <if>
+	            <data source="041R.4">
+	                <equals string="$[filter]"/>
+	            </data>
+	        </if>
+            <data name="subfield_a" source="041R.a" />
+            <data name="subfield_g" source="041R.g">
+                <compose prefix=" (" postfix=")" />
+            </data>
+        </combine>
+    </macro>
+    
+    <macro name="name-from-028x">
+        <combine name="$[label]" value="${d}${c}${rest}" flushWith="$[field_name]" reset="true">
+            <data source="$[field_name].d" name="d"/>
+            <data source="$[field_name].c" name="c">
+                <compose prefix=" " />                
+            </data>
+            <concat delimiter="" name="rest" flushWith="$[field_name]" reset="true">
+                <data source="$[field_name].P" >
+                    <compose prefix=" " />                
+                </data>
+                <data source="$[field_name].a">
+                    <compose prefix=" " />                
+                </data>
+                <data source="$[field_name].n">
+                    <compose prefix=" " />                
+                </data>
+                <data source="$[field_name].l">
+                    <compose prefix=", " />                
+                </data>
+            </concat>
+            <postprocess>
+                <replace pattern="- " with="-" />
+                <replace pattern="[@{]" with="" />
+                <trim />
+            </postprocess>
+        </combine>
+    </macro>
+        
+    <macro name="getFilteredNames">
+        <combine name="$[label]" value="${d}${c}${rest}" flushWith="$[field_name]" reset="true">
+            <if>
+                <data source="$[field_name].4">
+                    <equals string="$[filter]" />
+                </data>
+            </if>
+            <data source="$[field_name].d" name="d"/>
+            <data source="$[field_name].c" name="c">
+                <compose prefix=" " />                
+            </data>
+            <concat delimiter="" name="rest" flushWith="$[field_name]" reset="true">
+                <data source="$[field_name].P" >
+                    <compose prefix=" " />                
+                </data>
+                <data source="$[field_name].a">
+                    <compose prefix=" " />                
+                </data>
+                <data source="$[field_name].n">
+                    <compose prefix=" " />                
+                </data>
+                <data source="$[field_name].l">
+                    <compose prefix=", " />                
+                </data>
+            </concat>
+            <postprocess>
+                <replace pattern="- " with="-" />
+                <replace pattern="[@{]" with="" />
+                <trim />
+            </postprocess>
+        </combine>
+    </macro>
+     
+    <macro name="variant-names-from-028@">
+        <combine name="" value="${d}${c}${rest}" flushWith="028@" reset="true">
+            <if>
+                <none flushWith="028@" reset="true">
+                    <data source="028@.4" name="" />
+                </none>
+            </if>
+
+            <data source="028@.d" name="d"/>
+            <data source="028@.c" name="c">
+                <compose prefix=" " />                
+            </data>
+            <concat delimiter="" name="rest" flushWith="028@" reset="true">
+                <data source="028@.P" >
+                    <compose prefix=" " />                
+                </data>
+                <data source="028@.a">
+                    <compose prefix=" " />                
+                </data>
+                <data source="028@.n">
+                    <compose prefix=" " />                
+                </data>
+                <data source="028@.l">
+                    <compose prefix=", " />                
+                </data>
+            </concat>
+            <postprocess>
+                <replace pattern="- " with="-" />
+                <replace pattern="[@{]" with="" />
+                <trim />
+            </postprocess>
+        </combine>
+    </macro>
+   
+    <macro name="name-from-029x">
+         <concat delimiter="" name="$[label]" flushWith="$[field_name]" reset="true">
+            <data source="$[field_name].a" />
+            <data source="$[field_name].g">
+                <compose prefix=" ("  postfix=")"/>                
+            </data> 
+            <data source="$[field_name].n">
+                <compose prefix=" ("  postfix=")"/>                
+            </data> 
+            <data source="$[field_name].b">
+                <compose prefix=". " />                
+            </data>  
+            <data source="$[field_name].x">
+                <compose prefix=" / " />                
+            </data>
+            <postprocess>
+                <replace pattern="- "    with="-"  />
+                <replace pattern="\) \(" with=", " />
+                <replace pattern="[@{]"  with=""   />
+                <trim />
+            </postprocess>
+         </concat>
+    </macro>
+    
+    <!-- Events : according to Tf (Daniel Schäfer)  -->
+    <macro name="name-from-030x">
+        <combine name="$[label]" value="${name}${addition}" reset="true" flushWith="$[field_name]">
+            <data source="$[field_name].a" name="name" />
+            <concat prefix=" (" postfix=")" delimiter="" name="addition" reset="true" flushWith="$[field_name]">
+                <data source="$[field_name].n">
+                    <compose prefix=" : " />
+                </data>
+                <data source="$[field_name].d">
+                    <compose prefix=" : " />
+                </data>
+                <data source="$[field_name].c">
+                    <compose prefix=" : " />
+                </data>
+                <data source="$[field_name].g">
+                    <compose prefix=", " />
+                </data>
+                <data source="$[field_name].b">
+                    <compose prefix="). " postfix=" (" />
+                </data>
+                <data source="$[field_name].x">
+                    <compose prefix=") / " postfix=" (" />
+                </data>
+            </concat>
+            <postprocess>
+                <replace pattern="\(, " with="(" />
+                <replace pattern="\( : " with="(" />
+                <replace pattern=" \(\)" with="" />
+                <replace pattern="@" with="" />
+            </postprocess>
+        </combine>
+    </macro>    
+        
+    <macro name="name-from-041x">
+         <concat delimiter="" name="$[label]" flushWith="$[field_name]" reset="true">
+            <data source="$[field_name].a" />
+            <data source="$[field_name].g">
+                <compose prefix=" ("  postfix=")"/>                
+            </data>
+            <data source="$[field_name].x">
+                <compose prefix=" / " />                
+            </data>
+            <postprocess>
+                <replace pattern="- "    with="-"  />
+                <replace pattern="\) \(" with=", " />
+                <replace pattern="[@{]"  with=""   />
+                <trim />
+            </postprocess>
+         </concat>
+    </macro>
+   
+    <macro name="name-from-065x">
+         <concat delimiter="" name="$[label]" flushWith="$[field_name]" reset="true">
+            <data source="$[field_name].a" />
+            <data source="$[field_name].g">
+                <compose prefix=" ("  postfix=")"/>                
+            </data> 
+            <data source="$[field_name].z">
+                <compose prefix=" ("  postfix=")"/>                
+            </data>
+            <data source="$[field_name].x">
+                <compose prefix=" / " />                
+            </data>
+            <postprocess>
+                <replace pattern="- "    with="-"  />
+                <replace pattern="\) \(" with=", " />
+                <replace pattern="[@{]"  with=""   />
+                <trim />
+            </postprocess>
+         </concat>
+    </macro>
+      
+    <macro name="preferred-name-from-065R-or-041R">
+        <combine name="preferredName" value="${name_a}${name_g}" flushWith="$[field_name]" reset="true">
+            <data name="name_a" source="$[field_name].a" />
+            <data name="name_g" source="$[field_name].g">
+                <compose prefix=" " />
+            </data>         
+            <postprocess>
+                <replace pattern="- " with="-" />
+                <replace pattern="[@{]" with="" />
+                <trim />
+            </postprocess>
+        </combine>
+    </macro>
+	
+	<macro name="get-isA-array">
+	    <entity name="isA[]" flushWith="record">
+	        <entity name="" flushWith="041R" reset="true" sameEntity="true">
+	            <if>
+	                <data source="041R.4">
+	                    <equals string="obin"/>
+	                </data>
+	            </if>          
+	            <call-macro name="get-id-from-field"  field_name="041R.0" />
+	            <call-macro name="name-from-041x" label="preferredName" field_name="041R" />
+	        </entity>
+        </entity>
+	</macro> 
+      
+    <macro name="get-topic-array">       
+        <entity name="topic[]" flushWith="record">
+            <entity name="" flushWith="041R" reset="true" sameEntity="true">
+                <if>
+                    <data source="041R.4">
+                        <equals string="them" />
+                    </data>
+                </if>
+                <call-macro name="get-id-from-field"  field_name="041R.0" />  
+                <call-macro name="preferred-name-from-065R-or-041R" field_name="041R" />
+            </entity>
+        </entity> 
+    </macro>
+	
+    <macro name="biographicalOrHistoricalInformation">
+        <concat delimiter=" ; " name="biographicalOrHistoricalInformation">
+            <data source="050G.b" />
+        </concat>
+    </macro>
+    
+    <macro name="get-homepage-array">
+	    <entity name="homepage[]" flushWith="record">
+	       <combine name="" value="${url}" reset="true" sameEntity="true">
+		        <if>
+		            <data source="050E.a">
+		                <whitelist>
+		                    <entry name="homepage" />
+		                    <entry name="Homepage" />
+		                </whitelist>
+		            </data>
+		        </if>           
+		        <data name="url" source="050E.u" />
+		    </combine>
+	    </entity>
+    </macro>
+    
+    <macro name="get-coordinate">
+    	<data name="" source="$[subfield]" >
+            <replace pattern="N000"  with="0"  />
+            <replace pattern="N00"   with=""   />
+            <replace pattern="N0"    with=""   />
+            <replace pattern="N"     with=""   />
+            <replace pattern="E000"  with="0"  />
+            <replace pattern="E00"   with=""   />
+            <replace pattern="E0"    with=""   />
+            <replace pattern="E"     with=""   />
+            <replace pattern="S000"  with="-0" />
+            <replace pattern="S00"   with="-"  />
+            <replace pattern="S0"    with="-"  />
+            <replace pattern="S"     with="-"  />
+            <replace pattern="W000"  with="-0" />
+            <replace pattern="W00"   with="-"  />
+            <replace pattern="W0"    with="-"  />
+            <replace pattern="W"     with="-"  />
+            <trim />
+    	</data>
+    </macro>
+    
+    <macro name="get-location-from-037H">
+		<entity name="location" reset="true" flushWith="037H">
+			<if>
+                <all reset="true">
+                    <data source="037H.A">
+                        <substring end="1" />
+                        <equals string="d" />
+                    </data>
+                    <equalsFilter name="" value="" flushWith="037H" reset="true">
+                        <data source="037H.d" />
+                        <data source="037H.e" />
+                    </equalsFilter>
+                </all>
+			</if>
+            
+			<data name="type" source="037H.A">
+				<constant value="Feature" />
+			</data>
+	
+			<entity name="geometry" reset="true">
+				<data name="type" source="037H.d">
+					<constant value="Point" />
+				</data>
+				
+				<entity name="coordinates[]" sameEntity="true">
+					<call-macro name="get-coordinate" subfield="037H.d" />
+					<call-macro name="get-coordinate" subfield="037H.f" />
+				</entity>
+			</entity>
+	    </entity> <!-- location -->
+    </macro>
+    
+    <!-- https://jira.dnb.de/browse/LDSD-238 -->
+    <macro name="get-associated-country-array-from-042B">
+        <entity name="associatedCountry[]" reset="true" flushWith="record">
+            <entity name="" reset="true" sameEntity="true">
+                <data name="@id" source="042B.a">
+                    <compose prefix="https://d-nb.info/standards/vocab/gnd/geographic-area-code#"/>
+                </data>
+                <data name="preferredName" source="042B.a">
+                    <lookup in="Country_Code_2_Label" /> <!-- see maps.xml -->
+                </data>
+            </entity>
+         </entity>
+    </macro>
+</macros>

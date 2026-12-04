@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+SPDX-License-Identifier: Apache-2.0
+Transformations by Karaca Kocer and Tracy Arndt.
+Project contact: Michael Büchner, Deutsche Digitale Bibliothek (https://github.com/mbuechner)
+Project development assisted by OpenAI Codex (GPT-6).
+-->
+<rules xmlns="http://www.culturegraph.org/metamorph">
+	<!-- JSON-LD -->
+	<data name="\@context" source="_id">
+		<constant value="$[JSONLDURI]" />
+	</data>
+
+	<!-- @id -->
+	<data name="\@id" source="003U.a">
+        <replace pattern="http://d-nb.info/" with="https://d-nb.info/" />
+    </data>
+
+	<entity name="describedBy" flushWith="007K">
+		<call-macro name="get-url-of-document" />
+
+		<!-- valid -->
+		<data name="valid" source="_id">
+			<timestamp format="yyyy-MM-dd'T'HH:mm:ss'Z'" /> <!-- Bug in Timestamp Modul -->
+		</data>
+
+		<!-- license -->
+		<data name="license" source="_id">
+			<constant value="$[LICENSE]" />
+		</data>
+	</entity>
+</rules>

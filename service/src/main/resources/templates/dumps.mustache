@@ -1,0 +1,28 @@
+{{!
+SPDX-License-Identifier: Apache-2.0
+Project contact: Michael Büchner, Deutsche Digitale Bibliothek (https://github.com/mbuechner)
+Project development assisted by OpenAI Codex (GPT-6).
+}}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>entityfacts-ng JSON-LD dumps</title>
+</head>
+<body>
+  <main>
+    <h1>JSON-LD dumps</h1>
+    {{#hasFiles}}
+    <ul>
+      {{#files}}
+      <li><a href="{{href}}">{{name}}</a></li>
+      {{/files}}
+    </ul>
+    {{/hasFiles}}
+    {{^hasFiles}}
+    <p>No dumps are available.</p>
+    {{/hasFiles}}
+  </main>
+</body>
+</html>

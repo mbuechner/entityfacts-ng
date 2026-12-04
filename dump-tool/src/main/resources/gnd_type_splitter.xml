@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+SPDX-License-Identifier: Apache-2.0
+Transformations by Karaca Kocer and Tracy Arndt.
+Project contact: Michael Büchner, Deutsche Digitale Bibliothek (https://github.com/mbuechner)
+Project development assisted by OpenAI Codex (GPT-6).
+-->
+<metamorph xmlns="http://www.culturegraph.org/metamorph" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" version="1">
+
+    <meta>
+        <name>Splitter for GND record types</name>
+    </meta>
+    
+    <rules>
+        <data source="002@.0" name="">
+            <substring end="2" />
+            <whitelist>
+                <entry name="Tp" />
+                <entry name="Tb" />
+                <entry name="Tg" />
+                <entry name="Tf" />
+                <!--
+                <entry name="Tu" />
+                <entry name="Ts" />
+                  -->
+            </whitelist>
+        </data>
+    </rules>
+</metamorph>

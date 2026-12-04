@@ -1,0 +1,310 @@
+[
+{
+  "@context" : "https://hub.culturegraph.org/entityfacts/context/v1/entityfacts.jsonld",
+  "@id" : "https://d-nb.info/gnd/118577166",
+  "describedBy" : {
+    "valid" : "2026-01-30T15:38:22Z",
+    "license" : "https://creativecommons.org/publicdomain/zero/1.0/",
+    "@id" : "https://hub.culturegraph.org/entityfacts/118577166"
+  },
+  "preferredName" : "Thomas Mann",
+  "surname" : "Mann",
+  "forename" : "Thomas",
+  "@type" : "person",
+  "variantName" : [ "Th. Mann", "T. Mann", "Tamāsa Māna", "T'omas Mani", "Tūmās Mān", "Tōmās Mān", "Tuomasi-Man", "Tuomasi Man", "Tômasu Man", "T'omasu Man", "T'omasŭ Man", "Tômas Mân", "Tōmas Mann", "Tomass Manns", "Tômas Man", "Tōmasu Man", "Tuo ma si Man", "Paul Thomas Mann", "Tomas Manas", "Tomas Man", "Tomasz Mann", "Tomas Mann", "Tomasu Man", "T’omas Mani", "To ma seu Man", "To ma seu Man", "토마스 만", "만 토마스", "Томас Манн", "תומס מאן", "トーマス マン", "托马斯 曼", "托瑪斯 曼", "トーマス マン", "托马斯·曼", "トーマス マン", "توماس مان", "توماس مان" ],
+  "realIdentity" : [ {
+    "preferredName" : "Paul Thomas Mann"
+  } ],
+  "dateOfBirth" : "6. Juni 1875",
+  "dateOfDeath" : "12. August 1955",
+  "placeOfBirth" : [ {
+    "@id" : "https://d-nb.info/gnd/4036483-5",
+    "preferredName" : "Lübeck"
+  } ],
+  "placeOfDeath" : [ {
+    "@id" : "https://d-nb.info/gnd/4068038-1",
+    "preferredName" : "Zürich"
+  } ],
+  "associatedCountry" : [ {
+    "@id" : "https://d-nb.info/standards/vocab/gnd/geographic-area-code#XA-DE",
+    "preferredName" : "Deutschland"
+  }, {
+    "@id" : "https://d-nb.info/standards/vocab/gnd/geographic-area-code#XA-CH",
+    "preferredName" : "Schweiz"
+  }, {
+    "@id" : "https://d-nb.info/standards/vocab/gnd/geographic-area-code#XD-US",
+    "preferredName" : "USA"
+  }, {
+    "@id" : "https://d-nb.info/standards/vocab/gnd/geographic-area-code#XB-JP",
+    "preferredName" : "Japan"
+  } ],
+  "professionOrOccupation" : [ {
+    "@id" : "https://d-nb.info/gnd/4053309-8",
+    "preferredName" : "Schriftsteller"
+  }, {
+    "@id" : "https://d-nb.info/gnd/4027249-7",
+    "preferredName" : "Intellektueller"
+  }, {
+    "@id" : "https://d-nb.info/gnd/4040841-3",
+    "preferredName" : "Musiker"
+  }, {
+    "@id" : "https://d-nb.info/gnd/4168391-2",
+    "preferredName" : "Lyriker"
+  } ],
+  "gender" : {
+    "@id" : "https://d-nb.info/standards/vocab/gnd/gender#male",
+    "label" : "Mann"
+  },
+  "biographicalOrHistoricalInformation" : "1914-1918 patriotische Einstellung, später Distanzierung davon; Remigration in die Schweiz; Nobelpreis (Literatur) 1929",
+  "relatedPerson" : [ {
+    "@id" : "https://d-nb.info/gnd/116759305",
+    "relationship" : "Archivarin",
+    "preferredName" : "Ida Herz"
+  }, {
+    "@id" : "https://d-nb.info/gnd/120271354",
+    "relationship" : "Sekretärin",
+    "preferredName" : "Hilde Reach"
+  }, {
+    "@id" : "https://d-nb.info/gnd/116117036",
+    "relationship" : "Sekretär",
+    "preferredName" : "Konrad Kellen"
+  }, {
+    "@id" : "https://d-nb.info/gnd/118577182",
+    "preferredName" : "Mann, Familie : 16. Jh.-"
+  } ],
+  "familialRelationship" : [ {
+    "@id" : "https://d-nb.info/gnd/11857714X",
+    "relationship" : "Ehefrau",
+    "preferredName" : "Katia Mann"
+  }, {
+    "@id" : "https://d-nb.info/gnd/118577123",
+    "relationship" : "Sohn",
+    "preferredName" : "Golo Mann"
+  }, {
+    "@id" : "https://d-nb.info/gnd/116733721",
+    "relationship" : "Tochter",
+    "preferredName" : "Monika Mann"
+  }, {
+    "@id" : "https://d-nb.info/gnd/119141612",
+    "relationship" : "Tochter",
+    "preferredName" : "Elisabeth Mann-Borgese"
+  }, {
+    "@id" : "https://d-nb.info/gnd/118577115",
+    "relationship" : "Sohn",
+    "preferredName" : "Michael Mann"
+  }, {
+    "@id" : "https://d-nb.info/gnd/137501102",
+    "relationship" : "Urenkel",
+    "preferredName" : "Stefan Mann"
+  }, {
+    "@id" : "https://d-nb.info/gnd/116290706",
+    "relationship" : "Schwager",
+    "preferredName" : "Peter Pringsheim"
+  }, {
+    "@id" : "https://d-nb.info/gnd/118814117",
+    "relationship" : "Schwiegermutter",
+    "preferredName" : "Hedwig Pringsheim-Dohm"
+  }, {
+    "@id" : "https://d-nb.info/gnd/118577131",
+    "relationship" : "Bruder",
+    "preferredName" : "Heinrich Mann"
+  }, {
+    "@id" : "https://d-nb.info/gnd/11673356X",
+    "relationship" : "Bruder",
+    "preferredName" : "Viktor Mann"
+  }, {
+    "@id" : "https://d-nb.info/gnd/119007290",
+    "relationship" : "Mutter",
+    "preferredName" : "Julia Mann"
+  }, {
+    "@id" : "https://d-nb.info/gnd/1197329552",
+    "relationship" : "Schwester",
+    "preferredName" : "Julia Löhr"
+  }, {
+    "@id" : "https://d-nb.info/gnd/116736488",
+    "relationship" : "Enkel",
+    "preferredName" : "Frido Mann"
+  }, {
+    "@id" : "https://d-nb.info/gnd/118542850",
+    "relationship" : "Schwiegersohn",
+    "preferredName" : "Gustaf Gründgens"
+  }, {
+    "@id" : "https://d-nb.info/gnd/137103433",
+    "relationship" : "Vater",
+    "preferredName" : "Heinrich Mann"
+  }, {
+    "@id" : "https://d-nb.info/gnd/118747436",
+    "relationship" : "Tochter",
+    "preferredName" : "Erika Mann"
+  }, {
+    "@id" : "https://d-nb.info/gnd/118577158",
+    "relationship" : "Sohn",
+    "preferredName" : "Klaus Mann"
+  }, {
+    "@id" : "https://d-nb.info/gnd/137103603",
+    "relationship" : "Schwester",
+    "preferredName" : "Carla Mann"
+  } ],
+  "depiction" : {
+    "@id" : "https://commons.wikimedia.org/wiki/Special:FilePath/Thomas%20Mann%201929.jpg",
+    "publisher" : "Wikimedia Commons",
+    "copyrighted" : "false",
+    "creator" : [ "Nobel Foundation" ],
+    "creditText" : [ "https://www.nobelprize.org/images/mann-12963-portrait-mini-2x.jpg" ],
+    "license" : [ {
+      "@id" : "https://creativecommons.org/publicdomain/mark/1.0/",
+      "abbr" : "PD",
+      "name" : "Public Domain",
+      "attributionRequired" : "false",
+      "restrictions" : ""
+    } ],
+    "url" : "https://commons.wikimedia.org/wiki/File:Thomas%20Mann%201929.jpg?uselang=de",
+    "thumbnail" : {
+      "@id" : "https://commons.wikimedia.org/wiki/Special:FilePath/Thomas%20Mann%201929.jpg?width=270"
+    }
+  },
+  "sameAs" : [ {
+    "@id" : "https://d-nb.info/gnd/118577166/about",
+    "collection" : {
+      "abbr" : "DNB",
+      "name" : "Gemeinsame Normdatei (GND) im Katalog der Deutschen Nationalbibliothek",
+      "publisher" : "Deutsche Nationalbibliothek",
+      "icon" : "https://www.dnb.de/SiteGlobals/Frontend/DNBWeb/Images/favicon.png?__blob=normal&v=4"
+    }
+  }, {
+    "@id" : "https://isni.org/isni/0000000121333953",
+    "collection" : {
+      "abbr" : "ISNI",
+      "name" : "International Standard Name Identifier (ISNI)",
+      "publisher" : "International Standard Name Identifier (ISNI)",
+      "icon" : "https://www.isni.org/sites/default/files/isni_new_favicon.ico"
+    }
+  }, {
+    "@id" : "https://www.filmportal.de/B82E0485148B4958A2880070EA2C7478",
+    "collection" : {
+      "abbr" : "filmportal.de",
+      "name" : "Filmportal",
+      "publisher" : "Deutsches Filminstitut",
+      "icon" : "https://www.filmportal.de/themes/custom/filmportal/favicon.ico"
+    }
+  }, {
+    "@id" : "http://www.hls-dhs-dss.ch/textes/d/D12092.php",
+    "collection" : {
+      "abbr" : "CH_HLS",
+      "name" : "Historisches Lexikon der Schweiz (HLS)",
+      "publisher" : "Historisches Lexikon der Schweiz (HLS)",
+      "icon" : "http://www.hls-dhs-dss.ch/favicon.ico"
+    }
+  }, {
+    "@id" : "https://bmlo.de/Q/GND=118577166",
+    "collection" : {
+      "abbr" : "DE-M512",
+      "name" : "Bayerisches Musiker-Lexikon Online",
+      "publisher" : "Bayerisches Musiker-Lexikon Online",
+      "icon" : "http://bmlo.de/x/pic/favicon.gif"
+    }
+  }, {
+    "@id" : "https://data.judaicalink.org/data/gnd/118577166",
+    "collection" : {
+      "abbr" : "JudaicaLink",
+      "name" : "JudaicaLink",
+      "publisher" : "Stuttgart Media University"
+    }
+  }, {
+    "@id" : "https://de.wikipedia.org/wiki/Thomas_Mann",
+    "collection" : {
+      "abbr" : "dewiki",
+      "name" : "Wikipedia (Deutsch)",
+      "publisher" : "Wikimedia Foundation Inc.",
+      "icon" : "https://de.wikipedia.org/static/favicon/wikipedia.ico"
+    }
+  }, {
+    "@id" : "https://en.wikipedia.org/wiki/Thomas_Mann",
+    "collection" : {
+      "abbr" : "enwiki",
+      "name" : "Wikipedia (English)",
+      "publisher" : "Wikimedia Foundation Inc.",
+      "icon" : "https://en.wikipedia.org/static/favicon/wikipedia.ico"
+    }
+  }, {
+    "@id" : "https://frankfurter-personenlexikon.de/beacon/beacon.php?118577166",
+    "collection" : {
+      "abbr" : "FFMPL",
+      "name" : "Frankfurter Personenlexikon",
+      "publisher" : "Frankfurter Bürgerstiftung im Holzhausenschlösschen"
+    }
+  }, {
+    "@id" : "https://kalliope-verbund.info/gnd/118577166",
+    "collection" : {
+      "abbr" : "DE-611",
+      "name" : "Kalliope Verbundkatalog",
+      "publisher" : "Staatsbibliothek zu Berlin - Preußischer Kulturbesitz",
+      "icon" : "https://kalliope-verbund.info/img/favicon.ico"
+    }
+  }, {
+    "@id" : "https://www.archivportal-d.de/person/gnd/118577166",
+    "collection" : {
+      "abbr" : "ARCHIV-D",
+      "name" : "Archivportal-D",
+      "publisher" : "Deutsche Digitale Bibliothek",
+      "icon" : "https://www.archivportal-d.de/favicon.ico"
+    }
+  }, {
+    "@id" : "https://www.deutsche-biographie.de/pnd118577166.html#ndbcontent",
+    "collection" : {
+      "abbr" : "NDB",
+      "name" : "Neue Deutsche Biographie (NDB)",
+      "publisher" : "Historische Kommission bei der Bayerischen Akademie der Wissenschaften und Bayerische Staatsbibliothek",
+      "icon" : "https://www.deutsche-biographie.de/favicon.ico"
+    }
+  }, {
+    "@id" : "https://www.deutsche-digitale-bibliothek.de/person/gnd/118577166",
+    "collection" : {
+      "abbr" : "DDB",
+      "name" : "Deutsche Digitale Bibliothek",
+      "publisher" : "Deutsche Digitale Bibliothek",
+      "icon" : "https://www.deutsche-digitale-bibliothek.de/favicon.ico"
+    }
+  }, {
+    "@id" : "https://www.lagis-hessen.de/pnd/118577166",
+    "collection" : {
+      "abbr" : "LAGIS",
+      "name" : "Hessische Biografie",
+      "publisher" : "Hessisches Landesamt für geschichtliche Landeskunde",
+      "icon" : "http://www.lagis-hessen.de/favicon.ico"
+    }
+  }, {
+    "@id" : "http://id.loc.gov/rwo/agents/n78095625",
+    "collection" : {
+      "abbr" : "LC",
+      "name" : "NACO Authority File",
+      "publisher" : "Library of Congress",
+      "icon" : "http://www.loc.gov/favicon.ico"
+    }
+  }, {
+    "@id" : "http://viaf.org/viaf/54151065",
+    "collection" : {
+      "abbr" : "VIAF",
+      "name" : "Virtual International Authority File (VIAF)",
+      "publisher" : "OCLC",
+      "icon" : "http://viaf.org/viaf/images/viaf.ico"
+    }
+  }, {
+    "@id" : "http://www.wikidata.org/entity/Q37030",
+    "collection" : {
+      "abbr" : "WIKIDATA",
+      "name" : "Wikidata",
+      "publisher" : "Wikimedia Foundation Inc.",
+      "icon" : "https://www.wikidata.org/static/favicon/wikidata.ico"
+    }
+  }, {
+    "@id" : "https://isni.org/isni/0000000121333953",
+    "collection" : {
+      "abbr" : "ISNI",
+      "name" : "International Standard Name Identifier (ISNI)",
+      "publisher" : "International Standard Name Identifier (ISNI)",
+      "icon" : "http://www.isni.org/sites/default/files/isni_new_favicon.ico"
+    }
+  } ]
+}
+]

@@ -1,0 +1,18 @@
+{{- /*
+SPDX-License-Identifier: Apache-2.0
+Project contact: Michael Büchner, Deutsche Digitale Bibliothek (https://github.com/mbuechner)
+Project development assisted by OpenAI Codex (GPT-6).
+*/ -}}
+apiVersion: v1
+kind: Service
+metadata:
+  name: ef-{{ .Release.Name }}
+  labels:
+    {{- include "entityfacts-ng.labels" . | nindent 4 }}
+spec:
+  selector:
+    {{- include "entityfacts-ng.selectorLabels" . | nindent 4 }}
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http

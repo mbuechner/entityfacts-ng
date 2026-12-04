@@ -1,0 +1,379 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+SPDX-License-Identifier: Apache-2.0
+Transformations by Karaca Kocer and Tracy Arndt.
+Project contact: Michael Büchner, Deutsche Digitale Bibliothek (https://github.com/mbuechner)
+Project development assisted by OpenAI Codex (GPT-6).
+-->
+<maps xmlns="http://www.culturegraph.org/metamorph"> 
+    <!-- Quelle https://d-nb.info/standards/vocab/gnd/geographic-area-code
+       - muss angepasst werden, wenn sich dort etwas ändert! -->
+    <map name="Country_Code_2_Label" default="Unbekanntes Land" >
+        <entry name="NTHH" value="Neutrale Zone (-1993)" />
+        <entry name="XA" value="Europa" />
+        <entry name="XA-AAAT" value="Österreich (-12.11.1918)" />
+        <entry name="XA-AD" value="Andorra" />
+        <entry name="XA-AL" value="Albanien" />
+        <entry name="XA-AT" value="Österreich" />
+        <entry name="XA-AT-1" value="Burgenland" />
+        <entry name="XA-AT-2" value="Kärnten" />
+        <entry name="XA-AT-3" value="Niederösterreich" />
+        <entry name="XA-AT-4" value="Oberösterreich" />
+        <entry name="XA-AT-5" value="Land Salzburg" />
+        <entry name="XA-AT-6" value="Steiermark" />
+        <entry name="XA-AT-7" value="Tirol" />
+        <entry name="XA-AT-8" value="Vorarlberg" />
+        <entry name="XA-AT-9" value="Wien" />
+        <entry name="XA-AX" value="Ålandinseln" />
+        <entry name="XA-BA" value="Bosnien-Herzegowina" />
+        <entry name="XA-BE" value="Belgien" />
+        <entry name="XA-BG" value="Bulgarien" />
+        <entry name="XA-BY" value="Weißrussland" />
+        <entry name="XA-CH" value="Schweiz" />
+        <entry name="XA-CH-AG" value="Kanton Aargau" />
+        <entry name="XA-CH-AI" value="Kanton Appenzell (Innerrhoden)" />
+        <entry name="XA-CH-AR" value="Kanton Appenzell (Ausserrhoden)" />
+        <entry name="XA-CH-BE" value="Kanton Bern" />
+        <entry name="XA-CH-BL" value="Kanton Basel-Landschaft" />
+        <entry name="XA-CH-BS" value="Kanton Basel" />
+        <entry name="XA-CH-FR" value="Kanton Freiburg (Üechtland)" />
+        <entry name="XA-CH-GE" value="Kanton Genf" />
+        <entry name="XA-CH-GL" value="Kanton Glarus" />
+        <entry name="XA-CH-GR" value="Kanton Graubünden" />
+        <entry name="XA-CH-JU" value="Kanton Jura" />
+        <entry name="XA-CH-LU" value="Kanton Luzern" />
+        <entry name="XA-CH-NE" value="Kanton Neuenburg" />
+        <entry name="XA-CH-NW" value="Kanton Nidwalden" />
+        <entry name="XA-CH-OW" value="Kanton Obwalden" />
+        <entry name="XA-CH-SG" value="Kanton Sankt Gallen" />
+        <entry name="XA-CH-SH" value="Kanton Schaffhausen" />
+        <entry name="XA-CH-SO" value="Kanton Solothurn" />
+        <entry name="XA-CH-SZ" value="Kanton Schwyz" />
+        <entry name="XA-CH-TG" value="Kanton Thurgau" />
+        <entry name="XA-CH-TI" value="Kanton Tessin" />
+        <entry name="XA-CH-UR" value="Kanton Uri" />
+        <entry name="XA-CH-VD" value="Kanton Waadt" />
+        <entry name="XA-CH-VS" value="Kanton Wallis" />
+        <entry name="XA-CH-ZG" value="Kanton Zug" />
+        <entry name="XA-CH-ZH" value="Kanton Zürich" />
+        <entry name="XA-CSHH" value="Tschechoslowakei" />
+        <entry name="XA-CSXX" value="Serbien-Montenegro" />
+        <entry name="XA-CY" value="Zypern" />
+        <entry name="XA-CZ" value="Tschechische Republik" />
+        <entry name="XA-DDDE" value="Deutschland (DDR)" />
+        <entry name="XA-DE" value="Deutschland" />
+        <entry name="XA-DE-BB" value="Brandenburg" />
+        <entry name="XA-DE-BE" value="Berlin" />
+        <entry name="XA-DE-BW" value="Baden-Württemberg" />
+        <entry name="XA-DE-BY" value="Bayern" />
+        <entry name="XA-DE-HB" value="Bremen" />
+        <entry name="XA-DE-HE" value="Hessen" />
+        <entry name="XA-DE-HH" value="Hamburg" />
+        <entry name="XA-DE-MV" value="Mecklenburg-Vorpommern" />
+        <entry name="XA-DE-NI" value="Niedersachsen" />
+        <entry name="XA-DE-NW" value="Nordrhein-Westfalen" />
+        <entry name="XA-DE-RP" value="Rheinland-Pfalz" />
+        <entry name="XA-DE-SH" value="Schleswig-Holstein" />
+        <entry name="XA-DE-SL" value="Saarland" />
+        <entry name="XA-DE-SN" value="Sachsen" />
+        <entry name="XA-DE-ST" value="Sachsen-Anhalt" />
+        <entry name="XA-DE-TH" value="Thüringen" />
+        <entry name="XA-DK" value="Dänemark" />
+        <entry name="XA-DXDE" value="Deutsches Reich" /><!-- https://jira.dnb.de/browse/LDSD-257 -->
+        <entry name="XA-EE" value="Estland" />
+        <entry name="XA-ES" value="Spanien" />
+        <entry name="XA-FI" value="Finnland" />
+        <entry name="XA-FR" value="Frankreich" />
+        <entry name="XA-FXFR" value="Frankreich Metropolitan (1997)" /> <!-- https://jira.dnb.de/browse/LDSD-257 -->
+        <entry name="XA-GB" value="Großbritannien" />
+        <entry name="XA-GG" value="Guernsey" />
+        <entry name="XA-GI" value="Gibraltar" />
+        <entry name="XA-GR" value="Griechenland" />
+        <entry name="XA-HR" value="Kroatien" />
+        <entry name="XA-HU" value="Ungarn" />
+        <entry name="XA-IE" value="Irland" />
+        <entry name="XA-IM" value="Man (Insel)" />
+        <entry name="XA-IS" value="Island" />
+        <entry name="XA-IT" value="Italien" />
+        <entry name="XA-IT-32" value="Trentino-Südtirol" />
+        <entry name="XA-JE" value="Jersey" />
+        <entry name="XA-LI" value="Liechtenstein" />
+        <entry name="XA-LT" value="Litauen" />
+        <entry name="XA-LU" value="Luxemburg" />
+        <entry name="XA-LV" value="Lettland" />
+        <entry name="XA-MC" value="Monaco" />
+        <entry name="XA-MD" value="Moldawien" />
+        <entry name="XA-ME" value="Montenegro" />
+        <entry name="XA-MK" value="Makedonien" />
+        <entry name="XA-MT" value="Malta" />
+        <entry name="XA-NL" value="Niederlande" />
+        <entry name="XA-NO" value="Norwegen" />
+        <entry name="XA-PL" value="Polen" />
+        <entry name="XA-PT" value="Portugal" />
+        <entry name="XA-QV" value="Kosovo" /> <!-- https://jira.dnb.de/browse/LDSD-257 -->
+        <entry name="XA-RO" value="Rumänien" />
+        <entry name="XA-RS" value="Serbien" />
+        <entry name="XA-RU" value="Russland" />
+        <entry name="XA-SE" value="Schweden" />
+        <entry name="XA-SI" value="Slowenien" />
+        <entry name="XA-SK" value="Slowakei" />
+        <entry name="XA-SM" value="San Marino" />
+        <entry name="XA-SUHH" value="Sowjetunion" />
+        <entry name="XA-UA" value="Ukraine" />
+        <entry name="XA-VA" value="Vatikanstadt" />
+        <entry name="XA-YUCS" value="Föderative Republik Jugoslawien; Jugoslawien" />
+        
+        <entry name="XB" value="Asien" />
+        <entry name="XB-AE" value="Vereinigte Arabische Emirate" />
+        <entry name="XB-AF" value="Afghanistan" />
+        <entry name="XB-AM" value="Armenien" />
+        <entry name="XB-AZ" value="Aserbaidschan" />
+        <entry name="XB-BD" value="Bangladesch" />
+        <entry name="XB-BH" value="Bahrain" />
+        <entry name="XB-BN" value="Brunei" />
+        <entry name="XB-BT" value="Bhutan" />
+        <entry name="XB-BUMM" value="Provinz Burma (-1989)" /><!-- https://jira.dnb.de/browse/LDSD-257 -->
+        <entry name="XB-CN" value="China" />
+        <entry name="XB-CN-54" value="Tibet" />
+        <entry name="XB-GE" value="Georgien" />
+        <entry name="XB-HK" value="Hongkong" />
+        <entry name="XB-ID" value="Indonesien" />
+        <entry name="XB-IL" value="Israel" />
+        <entry name="XB-IN" value="Indien" />
+        <entry name="XB-IQ" value="Irak" />
+        <entry name="XB-IR" value="Iran" />
+        <entry name="XB-JO" value="Jordanien" />
+        <entry name="XB-JP" value="Japan" />
+        <entry name="XB-KG" value="Kirgisien" />
+        <entry name="XB-KH" value="Kambodscha" />
+        <entry name="XB-KP" value="Nordkorea" />
+        <entry name="XB-KR" value="Südkorea" />
+        <entry name="XB-KW" value="Kuwait" />
+        <entry name="XB-KZ" value="Kasachstan" />
+        <entry name="XB-LA" value="Laos" />
+        <entry name="XB-LB" value="Libanon" />
+        <entry name="XB-LK" value="Sri Lanka" />
+        <entry name="XB-MM" value="Birma" />
+        <entry name="XB-MN" value="Mongolei" />
+        <entry name="XB-MO" value="Macau" />
+        <entry name="XB-MV" value="Malediven" />
+        <entry name="XB-MY" value="Malaysia" />
+        <entry name="XB-NP" value="Nepal" />
+        <entry name="XB-OM" value="Oman" />
+        <entry name="XB-PH" value="Philippinen" />
+        <entry name="XB-PK" value="Pakistan" />
+        <entry name="XB-QA" value="Katar" />
+        <entry name="XB-SA" value="Saudi-Arabien" />
+        <entry name="XB-SG" value="Singapur" />
+        <entry name="XB-SKIN" value="Sikkim" />
+        <entry name="XB-SY" value="Syrien" />
+        <entry name="XB-TH" value="Thailand" />
+        <entry name="XB-TJ" value="Tadschikistan" />
+        <entry name="XB-TL" value="Osttimor" />
+        <entry name="XB-TM" value="Turkmenistan" />
+        <entry name="XB-TPTL" value="Osttimor (-2002)" /><!-- https://jira.dnb.de/browse/LDSD-257 -->
+        <entry name="XB-TR" value="Türkei" />
+        <entry name="XB-TW" value="Taiwan" />
+        <entry name="XB-UZ" value="Usbekistan" />
+        <entry name="XB-VDVN" value="Südvietnam" />
+        <entry name="XB-VN" value="Vietnam" />
+        <entry name="XB-YDYE" value="Jemen (Demokratische Volksrepublik)" />
+        <entry name="XB-YE" value="Jemen" />
+        
+        <entry name="XC" value="Afrika" />
+        <entry name="XC-AIDJ" value="Französisches Afar- und Issa-Territorium (-1977)" /><!-- https://jira.dnb.de/browse/LDSD-257 -->
+        <entry name="XC-AO" value="Angola" />
+        <entry name="XC-BF" value="Burkina Faso" />
+        <entry name="XC-BI" value="Burundi" />
+        <entry name="XC-BJ" value="Benin" />
+        <entry name="XC-BW" value="Botswana" />
+        <entry name="XC-CD" value="Kongo (Demokratische Republik)" />
+        <entry name="XC-CF" value="Zentralafrikanische Republik" />
+        <entry name="XC-CG" value="Kongo (Republik)" />
+        <entry name="XC-CI" value="Elfenbeinküste" />
+        <entry name="XC-CM" value="Kamerun" />
+        <entry name="XC-CV" value="Kap Verde" />
+        <entry name="XC-DJ" value="Dschibuti" />
+        <entry name="XC-DYBJ" value="Dahomey" />
+        <entry name="XC-DZ" value="Algerien" />
+        <entry name="XC-EG" value="Ägypten" />
+        <entry name="XC-EH" value="Westsahara" />
+        <entry name="XC-ER" value="Eritrea" />
+        <entry name="XC-ET" value="Äthiopien" />
+        <entry name="XC-GA" value="Gabun" />
+        <entry name="XC-GH" value="Ghana" />
+        <entry name="XC-GM" value="Gambia" />
+        <entry name="XC-GN" value="Guinea" />
+        <entry name="XC-GQ" value="Äquatorialguinea" />
+        <entry name="XC-GW" value="Guinea-Bissau" />
+        <entry name="XC-HVBF" value="Obervolta (-1984)" /><!-- https://jira.dnb.de/browse/LDSD-257 -->
+        <entry name="XC-KE" value="Kenia" />
+        <entry name="XC-KM" value="Komoren" />
+        <entry name="XC-LR" value="Liberia" />
+        <entry name="XC-LS" value="Lesotho" />
+        <entry name="XC-LY" value="Libyen" />
+        <entry name="XC-MA" value="Marokko" />
+        <entry name="XC-MG" value="Madagaskar" />
+        <entry name="XC-ML" value="Mali" />
+        <entry name="XC-MR" value="Mauretanien" />
+        <entry name="XC-MU" value="Mauritius" />
+        <entry name="XC-MW" value="Malawi" />
+        <entry name="XC-MZ" value="Moçambique" />
+        <entry name="XC-NA" value="Namibia" />
+        <entry name="XC-NE" value="Niger" />
+        <entry name="XC-NG" value="Nigeria" />
+        <entry name="XC-RHZW" value="Simbabwe (Rhodesien)" />
+        <entry name="XC-RW" value="Ruanda" />
+        <entry name="XC-SC" value="Seychellen" />
+        <entry name="XC-SD" value="Sudan" />
+        <entry name="XC-SL" value="Sierra Leone" />
+        <entry name="XC-SN" value="Senegal" />
+        <entry name="XC-SO" value="Somalia" />
+        <entry name="XC-SS" value="Südsudan" />
+        <entry name="XC-ST" value="Sao Tomé und Príncipe" />
+        <entry name="XC-SZ" value="Swasiland" />
+        <entry name="XC-TD" value="Tschad" />
+        <entry name="XC-TG" value="Togo" />
+        <entry name="XC-TN" value="Tunesien" />
+        <entry name="XC-TZ" value="Tansania" />
+        <entry name="XC-UG" value="Uganda" />
+        <entry name="XC-YT" value="Mayotte" />
+        <entry name="XC-ZA" value="Südafrika" />
+        <entry name="XC-ZM" value="Sambia" />
+        <entry name="XC-ZRCD" value="Zaire (-1997)" /><!-- https://jira.dnb.de/browse/LDSD-257 -->
+        <entry name="XC-ZW" value="Simbabwe" />
+        
+        <entry name="XD" value="Amerika" />
+        <entry name="XD-AG" value="Antigua und Barbuda" />
+        <entry name="XD-AI" value="Anguilla" />
+        <entry name="XD-ANHH" value="Niederländische Antillen" />
+        <entry name="XD-AR" value="Argentinien" />
+        <entry name="XD-AS" value="Amerikanisch-Samoa" />
+        <entry name="XD-AW" value="Aruba" />
+        <entry name="XD-BB" value="Barbados" />
+        <entry name="XD-BL" value="Saint-Barthélemy (Kleine Antillen)" />
+        <entry name="XD-BM" value="Bermudainseln" />
+        <entry name="XD-BO" value="Bolivien" />
+        <entry name="XD-BQ" value="Bonaire, Sint Eustatius, Saba (Insel)" /><!-- https://jira.dnb.de/browse/LDSD-257 -->
+        <entry name="XD-BR" value="Brasilien" />
+        <entry name="XD-BS" value="Bahamas" />
+        <entry name="XD-BZ" value="Belize" />
+        <entry name="XD-CA" value="Kanada" />
+        <entry name="XD-CL" value="Chile" />
+        <entry name="XD-CO" value="Kolumbien" />
+        <entry name="XD-CR" value="Costa Rica" />
+        <entry name="XD-CU" value="Kuba" />
+        <entry name="XD-CW" value="Curaçao" /><!-- https://jira.dnb.de/browse/LDSD-257 -->
+        <entry name="XD-DM" value="Dominica" />
+        <entry name="XD-DO" value="Dominikanische Republik" />
+        <entry name="XD-EC" value="Ecuador" />
+        <entry name="XD-GD" value="Grenada" />
+        <entry name="XD-GF" value="Französisch-Guayana" />
+        <entry name="XD-GP" value="Guadeloupe" />
+        <entry name="XD-GT" value="Guatemala" />
+        <entry name="XD-GY" value="Guyana" />
+        <entry name="XD-HN" value="Honduras" />
+        <entry name="XD-HT" value="Haiti" />
+        <entry name="XD-JM" value="Jamaika" />
+        <entry name="XD-KN" value="Saint Kitts und Nevis" />
+        <entry name="XD-KY" value="Cayman Islands" />
+        <entry name="XD-LC" value="Saint Lucia" />
+        <entry name="XD-MF" value="Saint-Martin (Kleine Antillen, Nord)" />
+        <entry name="XD-MQ" value="Martinique" />
+        <entry name="XD-MS" value="Montserrat (Insel)" />
+        <entry name="XD-MX" value="Mexiko" />
+        <entry name="XD-NI" value="Nicaragua" />
+        <entry name="XD-PA" value="Panama" />
+        <entry name="XD-PE" value="Peru" />
+        <entry name="XD-PM" value="Saint-Pierre-et-Miquelon" />
+        <entry name="XD-PR" value="Puerto Rico" />
+        <entry name="XD-PY" value="Paraguay" />
+        <entry name="XD-PZPA" value="Panamakanalzone (-1980)" /><!-- https://jira.dnb.de/browse/LDSD-257 -->
+        <entry name="XD-SR" value="Surinam" />
+        <entry name="XD-SX" value="Sint Maarten" /><!-- https://jira.dnb.de/browse/LDSD-257 -->
+        <entry name="XD-SV" value="El Salvador" />
+        <entry name="XD-TC" value="Turks- und Caicos-Inseln" />
+        <entry name="XD-TT" value="Trinidad und Tobago" />
+        <entry name="XD-US" value="USA" />
+        <entry name="XD-UY" value="Uruguay" />
+        <entry name="XD-VC" value="Saint Vincent and the Grenadines" />
+        <entry name="XD-VE" value="Venezuela" />
+        <entry name="XD-VG" value="Jungferninseln (Großbritannien)" />
+        <entry name="XD-VI" value="Jungferninseln (USA)" />
+        
+        <entry name="XE" value="Australien, Ozeanien" />
+        <entry name="XE-AU" value="Australien" />
+        <entry name="XE-CC" value="Kokosinseln" />
+        <entry name="XE-CK" value="Cookinseln" />
+        <entry name="XE-CTKI" value="Canton und Enderbury (-1984)" />
+        <entry name="XE-CX" value="Christmas Island (Australien)" />
+        <entry name="XE-FJ" value="Fidschi" />
+        <entry name="XE-FM" value="Mikronesien (Staat)" />
+        <entry name="XE-GEHH" value="Gilbertinseln" />
+        <entry name="XE-GU" value="Guam" />
+        <entry name="XE-KI" value="Kiribati" />
+        <entry name="XE-MH" value="Marshallinseln" />
+        <entry name="XE-MP" value="Nördliche Marianen" />
+        <entry name="XE-NC" value="Neukaledonien" />
+        <entry name="XE-NF" value="Norfolk-Insel" />
+        <entry name="XE-NHVU" value="Neue Hebriden" />
+        <entry name="XE-NR" value="Nauru" />
+        <entry name="XE-NZ" value="Neuseeland" />
+        <entry name="XE-PCHH" value="Pazifikinseln (-1986)" /><!-- https://jira.dnb.de/browse/LDSD-257 -->
+        <entry name="XE-PF" value="Französisch-Polynesien" />
+        <entry name="XE-PG" value="Papua-Neuguinea" />
+        <entry name="XE-PW" value="Palauinseln" />
+        <entry name="XE-SB" value="Salomonen" />
+        <entry name="XE-TK" value="Tokelau" />
+        <entry name="XE-TO" value="Tonga" />
+        <entry name="XE-TV" value="Tuvalu" />
+        <entry name="XE-VU" value="Vanuatu" />
+        <entry name="XE-WF" value="Wallis und Futuna" />
+        <entry name="XE-WS" value="Westsamoa" />
+        
+        <entry name="XH" value="Arktis" />
+        <entry name="XI" value="Antarktis" />
+        <entry name="XI-AQ" value="Antarktika" />
+        <entry name="XI-BQAQ" value="Britisches Antarktis-Territorium" />
+        <entry name="XI-FQHH" value="Terres Australes et Antarctiques Françaises" />
+        <entry name="XI-HM" value="Heard und McDonaldinseln" />
+        <entry name="XI-NQAQ" value="Königin-Maud-Land" />
+        
+        <entry name="XK" value="Atlantischer Ozean" />
+        <entry name="XK-BV" value="Bouvetinsel" />
+        <entry name="XK-FK" value="Falklandinseln" />
+        <entry name="XK-FO" value="Färöer" />
+        <entry name="XK-GL" value="Grönland" />
+        <entry name="XK-GS" value="Südgeorgien und Südliche Sandwichinseln" />
+        <entry name="XK-SH" value="Sankt Helena" />
+        <entry name="XK-SJ" value="Svalbard und Jan Mayen" />
+        
+        <entry name="XL" value="Indischer Ozean" />
+        <entry name="XL-IO" value="Britisches Territorium im Indischen Ozean" />
+        <entry name="XL-RE" value="Réunion" />
+        <entry name="XL-TF" value="Französische Südgebiete" /><!-- https://jira.dnb.de/browse/LDSD-257 -->
+        <entry name="XM" value="Pazifischer Ozean" />
+        <entry name="XM-JTUM" value="Johnston-Inseln (-1986)" />
+        <entry name="XM-MIUM" value="Midway Islands" />
+        <entry name="XM-NU" value="Niue" />
+        <entry name="XM-PN" value="Pitcairn" />
+        <entry name="XM-PUUM" value="Amerikanisches Territorium im Pazifik (-1986)" />
+        <entry name="XM-UM" value="Amerikanische Überseeinseln" />
+        <entry name="XM-WKUM" value="Wake Island" />
+        
+        <entry name="XN" value="Extraterrestrika" />
+        <entry name="XP" value="Internationale Staatengemeinschaften, internationale" />
+        <entry name="XQ" value="Gesamte Welt, Übrige Welt" />
+        <entry name="XR" value="Alter Orient" />
+        <entry name="XS" value="Griechenland (Altertum)" />
+        <entry name="XT" value="Römisches Reich" />
+        <entry name="XU" value="Byzantinisches Reich" />
+        <entry name="XV" value="Osmanisches Reich" />
+        <entry name="XW" value="Palästinenser in Geschichte und Gegenwart" />
+        <entry name="XX" value="Arabische Staaten, Araber" />
+        <entry name="XY" value="Juden" />
+        
+        <entry name="XZ" value="Fiktive Geografika" />
+        <entry name="ZZ" value="Land unbekannt" />
+    </map>
+</maps>

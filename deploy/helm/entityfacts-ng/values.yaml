@@ -1,0 +1,84 @@
+# SPDX-License-Identifier: Apache-2.0
+# Project contact: Michael Büchner, Deutsche Digitale Bibliothek (https://github.com/mbuechner)
+# Project development assisted by OpenAI Codex (GPT-6).
+# Desired service size after the first successful publication.
+replicaCount: 1
+autoscaling:
+  enabled: false
+  minReplicas: 2
+  maxReplicas: 6
+  targetCPUUtilizationPercentage: 70
+
+route:
+  enabled: false
+  host: ""
+
+resources:
+  requests:
+    cpu: 250m
+    memory: 384Mi
+  limits:
+    memory: 1Gi
+
+probes:
+  startup:
+    periodSeconds: 5
+    timeoutSeconds: 3
+    failureThreshold: 120
+  readiness:
+    periodSeconds: 5
+    timeoutSeconds: 3
+    failureThreshold: 3
+  liveness:
+    periodSeconds: 30
+    timeoutSeconds: 3
+    failureThreshold: 3
+
+refresh:
+  # Empty selects entityfacts-ng-refresh:6.0.0 in this project's internal registry.
+  # In production, set this to the published runner image with its digest.
+  image: ""
+  schedule: "0 1 * * *"
+  timeZone: Etc/UTC
+  suspend: false
+  startingDeadlineSeconds: 3600
+  activeDeadlineSeconds: 79200
+  # Age for cleanup of inactive dump releases. Zero keeps all archives.
+  retentionDays: 7
+  uploadTimeoutSeconds: 5400
+  buildTimeoutSeconds: 7200
+  candidateTimeoutSeconds: 1200
+  rolloutTimeoutSeconds: 1800
+  secrets:
+    # Empty keeps each installed Secret reference. Fresh installations use entityfacts-ng-<step>.
+    download: ""
+    jsonld: ""
+    sparkey: ""
+  storage:
+    cache:
+      size: 20Gi
+      storageClassName: ""
+    dumps:
+      size: 80Gi
+      storageClassName: ""
+      # Use an RWX-capable storage class when service replicas and jobs can run on different nodes.
+      # ReadWriteOnce is supported on a single node.
+      accessMode: ReadWriteMany
+      # Optional PVC in this namespace, already populated with the publisher's dump data and journal.
+      existingClaim: ""
+  resources:
+    requests:
+      cpu: "1"
+      memory: 2Gi
+      ephemeral-storage: 30Gi
+    limits:
+      memory: 4Gi
+      ephemeral-storage: 40Gi
+  buildResources:
+    requests:
+      cpu: "1"
+      memory: 2Gi
+      ephemeral-storage: 30Gi
+    limits:
+      memory: 4Gi
+      ephemeral-storage: 40Gi

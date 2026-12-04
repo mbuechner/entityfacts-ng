@@ -1,0 +1,70 @@
+{{- /*
+SPDX-License-Identifier: Apache-2.0
+Project contact: Michael Büchner, Deutsche Digitale Bibliothek (https://github.com/mbuechner)
+Project development assisted by OpenAI Codex (GPT-6).
+*/ -}}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: ef-{{ .Release.Name }}-cache
+  labels:
+    {{- include "entityfacts-ng.labels" . | nindent 4 }}
+spec:
+  accessModes: [ReadWriteOnce]
+  {{- with .Values.refresh.storage.cache.storageClassName }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.refresh.storage.cache.size | quote }}
+
+{{- $dumps := .Values.refresh.storage.dumps }}
+{{- $mode := default "ReadWriteMany" $dumps.accessMode }}
+{{- if not (has $mode (list "ReadWriteMany" "ReadWriteOnce")) }}
+  {{- fail "refresh.storage.dumps.accessMode must be ReadWriteMany or ReadWriteOnce" }}
+{{- end }}
+{{- $name := printf "ef-%s-dumps" .Release.Name }}
+{{- $existing := lookup "v1" "PersistentVolumeClaim" .Release.Namespace $name }}
+{{- $active := $existing }}
+{{- if $dumps.existingClaim }}
+  {{- $active = lookup "v1" "PersistentVolumeClaim" .Release.Namespace $dumps.existingClaim }}
+  {{- if and $existing (not $active) }}
+    {{- fail (printf "Create and populate the existing dump PVC %s before switching claims" $dumps.existingClaim) }}
+  {{- end }}
+{{- end }}
+{{- if and $active (not (has $mode $active.spec.accessModes)) }}
+  {{- fail (printf "Dump PVC %s does not support %s. For a single node explicitly set refresh.storage.dumps.accessMode=ReadWriteOnce, or migrate to an RWX PVC and set refresh.storage.dumps.existingClaim." $active.metadata.name $mode) }}
+{{- end }}
+{{- $ownership := dig "metadata" "annotations" (dict) $existing }}
+{{- $owned := and (eq (index $ownership "meta.helm.sh/release-name") .Release.Name) (eq (index $ownership "meta.helm.sh/release-namespace") .Release.Namespace) }}
+{{- if or (not $dumps.existingClaim) $owned }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ $name }}
+  annotations:
+    helm.sh/resource-policy: keep
+  labels:
+    {{- include "entityfacts-ng.labels" . | nindent 4 }}
+spec:
+  {{- if $existing }}
+    {{- /* Retain the bound PVC's immutable spec, even after switching to an external claim. */}}
+    {{- $spec := deepCopy $existing.spec }}
+    {{- if not $dumps.existingClaim }}
+      {{- if and $dumps.storageClassName (ne $dumps.storageClassName $spec.storageClassName) }}
+        {{- fail "A bound dump PVC cannot change storage class. Migrate to a new PVC using refresh.storage.dumps.existingClaim." }}
+      {{- end }}
+      {{- $_ := set $spec.resources.requests "storage" $dumps.size }}
+    {{- end }}
+    {{- toYaml $spec | nindent 2 }}
+  {{- else }}
+  accessModes: [{{ $mode }}]
+  {{- with $dumps.storageClassName }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ $dumps.size | quote }}
+  {{- end }}
+{{- end }}

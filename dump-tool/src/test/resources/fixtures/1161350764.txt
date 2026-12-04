@@ -1,0 +1,19 @@
+002@ $0Tf
+003@ $01161350764
+003U $ahttp://d-nb.info/gnd/1161350764
+007K $agnd$01161350764
+029R $aBerufsverband Information Bibliothek$4vera$010014451-2
+029R $aVDB -Verein Deutscher Bibliothekarinnen und Bibliothekare$4vera$0108169226X
+030@ $aBibliothekartag$n107.$d2018$cBerlin
+030@ $a107. Deutscher Bibliothekartag
+030A $aDeutscher Bibliothekartag$n107.$d2018$cBerlin
+030R $aDeutscher Bibliothekartag$4adue$01024863-8
+041R $aKongress$4obin$04130470-6
+041R $aBibliothekarverband$4them$04145267-7
+042B $aXA-DE-BE
+050E $aHomepage$uhttps://bibliothekartag2018.de/
+050G $bDer 107. Deutsche Bibliothekartag fand unter dem Moto "offen & vernetzt" im Tagungshotel Estrel statt
+060R $a12.06.2018$b15.06.2018$4datv
+060R $a2018$4datv
+065R $aBerlin$4geoa$04005728-8
+065R $aBerlin$4ortv$04005728-8

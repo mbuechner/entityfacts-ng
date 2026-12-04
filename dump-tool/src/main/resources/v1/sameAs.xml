@@ -1,0 +1,167 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+SPDX-License-Identifier: Apache-2.0
+Transformations by Karaca Kocer and Tracy Arndt.
+Project contact: Michael Büchner, Deutsche Digitale Bibliothek (https://github.com/mbuechner)
+Project development assisted by OpenAI Codex (GPT-6).
+-->
+    <rules xmlns="http://www.culturegraph.org/metamorph">
+    
+        <!-- sameAs -->
+        <entity name="sameAs[]" flushWith="record">
+            <entity name="seeAlso" flushWith="seeAlso" reset="true">
+                <data name="@id"  source="seeAlso.url" />
+                <entity name="collection" flushWith="seeAlso" reset="true">
+                    <data name="abbr" source="seeAlso.abbr" />
+                    <data name="name" source="seeAlso.collection" />
+                    <data name="publisher" source="seeAlso.institution" />
+                    <data name="icon" source="seeAlso.icon" >
+                        <!-- replace pattern="%3A" with=":" /  -->
+                        <regexp match="^(https?|ftp|sftp|file)://[-a-zA-Z0-9+&amp;@#/%?=~_|!:,.;]*[-a-zA-Z0-9+&amp;@#/%=~_|]" />
+                    </data>
+                </entity>
+            </entity>
+            
+            <!-- Filmportal: PICA-Feld 070A/02 Unterfeld $0 Datensatz-ID des Filmportals abgelegt -->  
+            <entity name="seeAlso" flushWith="070A/02">
+                <if>
+                    <data source="070A/02.S" name="">
+                        <equals string="DE-Wi17FP" />
+                    </data>
+                </if>
+                 
+                <combine name="@id" value="https://www.filmportal.de/${portalid}"> <!-- https://jira.dnb.de/browse/LDSD-301 -->
+                    <data source="070A/02.0" name="portalid" />
+                </combine>
+
+                <entity name="collection" reset="true">  
+                    <data name="abbr" source="070A/02">
+                        <constant value="filmportal.de" />
+                    </data>
+                    <data name="name" source="070A/02">
+                        <constant value="Filmportal" />
+                    </data>  
+                    <data name="publisher" source="070A/02">
+                        <constant value="Deutsches Filminstitut" />
+                    </data>  
+                    <data name="icon" source="070A/02">
+                        <constant value="https://www.filmportal.de/themes/custom/filmportal/favicon.ico" />
+                    </data>
+                </entity>
+            </entity>
+                         
+            <!-- http://jira.dnb.de/browse/LDSD-151 -->  
+            <entity name="seeAlso" flushWith="003U">
+                <combine name="@id" value="${gnduri}/about">
+                    <data name="gnduri" source="003U.a">
+                        <replace pattern="http://d-nb.info/" with="https://d-nb.info/" />
+                    </data>
+                </combine>
+
+                <entity name="collection" reset="true">  
+                    <data name="abbr" source="003U.a">
+                        <constant value="DNB" />
+                    </data>
+                    <data name="name" source="003U.a">
+                        <constant value="Gemeinsame Normdatei (GND) im Katalog der Deutschen Nationalbibliothek" />
+                    </data>  
+                    <data name="publisher" source="003U.a">
+                        <constant value="Deutsche Nationalbibliothek" />
+                    </data>  
+                    <data name="icon" source="003U.a">
+                        <constant value="https://www.dnb.de/SiteGlobals/Frontend/DNBWeb/Images/favicon.png?__blob=normal&amp;v=4" />
+                    </data>
+                </entity>
+            </entity>
+                       
+            <!-- ISNI http://jira.dnb.de/browse/LDSD-150 -->  
+            <entity name="seeAlso" flushWith="006Y" reset="true" sameEntity="true">
+                <if>
+                    <data source="006Y.S">
+                        <equals string="isni" />
+                    </data>
+                </if>
+                 
+                <combine name="@id" value="https://isni.org/isni/${identifier}"> <!-- https://jira.dnb.de/browse/LDSD-296 -->
+                    <data source="006Y.0" name="identifier" />
+                    <postprocess>
+                        <replace pattern=" " with="" />
+                    </postprocess>
+                </combine>
+
+                <entity name="collection" reset="true">  
+                    <data name="abbr" source="006Y">
+                        <constant value="ISNI" />
+                    </data>
+                    <data name="name" source="006Y">
+                        <constant value="International Standard Name Identifier (ISNI)" />
+                    </data>  
+                    <data name="publisher" source="006Y">
+                        <constant value="International Standard Name Identifier (ISNI)" />
+                    </data>  
+                    <data name="icon" source="006Y">
+                        <constant value="https://www.isni.org/sites/default/files/isni_new_favicon.ico" />
+                    </data>
+                </entity>
+            </entity>
+                               
+            <!-- ORCID http://jira.dnb.de/browse/LDSD-150 -->  
+            <entity name="seeAlso" flushWith="006Y" reset="true" sameEntity="true">
+                <if>
+                    <data source="006Y.S">
+                        <equals string="orcid" />
+                    </data>
+                </if>
+                 
+                <combine name="@id" value="https://orcid.org/${identifier}">
+                    <data source="006Y.0" name="identifier" />
+                    <postprocess>
+                        <replace pattern=" " with="" />
+                    </postprocess>
+                </combine>
+
+                <entity name="collection" reset="true">  
+                    <data name="abbr" source="006Y">
+                        <constant value="ORCID" />
+                    </data>
+                    <data name="name" source="006Y">
+                        <constant value="Open Researcher and Contributor ID (ORCID)" />
+                    </data>
+                    <data name="publisher" source="006Y">
+                        <constant value="ORCID" />
+                    </data>
+                    <data name="icon" source="006Y">
+                        <constant value="https://orcid.org/sites/default/files/images/orcid_24x24.png" />
+                    </data>
+                </entity>
+            </entity>
+                                         
+            <!-- GeoNames http://jira.dnb.de/browse/LDSD-202 -->  
+            <entity name="seeAlso" flushWith="037H" reset="true" sameEntity="true">
+                <if>
+                    <data source="037H.A">
+                        <substring end="1" />
+                        <equals string="d" />
+                    </data>
+                </if>
+                 
+                <data name="@id" source="037H.u" />
+
+                <entity name="collection" reset="true">  
+                    <data name="abbr" source="037H">
+                        <constant value="geonames" />
+                    </data>
+                    <data name="name" source="037H">
+                        <constant value="GeoNames" />
+                    </data>
+                    <data name="publisher" source="037H">
+                        <constant value="GeoNames" />
+                    </data>
+                    <data name="icon" source="037H">
+                        <constant value="https://www.geonames.org/geonames.ico" />
+                    </data>
+                </entity>
+            </entity>
+        
+        </entity>
+    </rules>

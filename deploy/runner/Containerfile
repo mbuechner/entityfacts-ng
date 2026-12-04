@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: Apache-2.0
+# Project contact: Michael Büchner, Deutsche Digitale Bibliothek (https://github.com/mbuechner)
+# Project development assisted by OpenAI Codex (GPT-6).
+ARG SERVICE_VERSION=1.0.0-SNAPSHOT
+FROM docker.io/library/amazoncorretto:25-headless AS tool
+ARG SERVICE_VERSION
+WORKDIR /build
+COPY refresh-runner/target/entityfacts-ng-refresh.jar dump-tool/target/entityfacts-ng-dump-tool.jar service/target/entityfacts-ng-service.jar ./
+RUN java -cp entityfacts-ng-refresh.jar io.github.mbuechner.entityfacts.ng.refresh.image.RunnerImage entityfacts-ng-dump-tool.jar \
+    "$(java -cp entityfacts-ng-dump-tool.jar org.sqlite.util.OSInfo)" \
+    "$(java -cp entityfacts-ng-dump-tool.jar org.xerial.snappy.OSInfo)" entityfacts-ng-service.jar "$SERVICE_VERSION"
+
+FROM docker.io/library/amazoncorretto:25-headless
+
+ARG SERVICE_VERSION
+LABEL io.github.mbuechner.entityfacts.ng.service.version=${SERVICE_VERSION}
+ENV HOME=/tmp
+WORKDIR /opt/entityfacts-ng
+
+RUN mkdir -p /work/jobs/download /work/jobs/jsonld /work/jobs/sparkey /work/data/.entityfacts-cache
+COPY --from=tool /build/entityfacts-ng-refresh.jar /build/entityfacts-ng-dump-tool.jar ./
+COPY --from=tool /build/entityfacts-ng-service.jar service/target/entityfacts-ng-service.jar
+COPY deploy/container/Containerfile ./
+USER 1001:0
+ENTRYPOINT ["java", "-jar", "/opt/entityfacts-ng/entityfacts-ng-refresh.jar"]

@@ -1,0 +1,16 @@
+entityfacts-ng (Next Generation)
+SPDX-License-Identifier: Apache-2.0
+Project contact: Michael Büchner, Deutsche Digitale Bibliothek (https://github.com/mbuechner)
+Project development and documentation were assisted by OpenAI Codex (GPT-6).
+
+The PICA decoding adapter is adapted from Metafacture's PicaDecoder.
+Copyright 2016, 2019 Christoph Böhme and others, Apache License 2.0.
+The supplied Metamorph mappings include work by the German National Library
+(Deutsche Nationalbibliothek), copyright 2013–2019, Apache License 2.0.
+Transformation authors: Karaca Kocer and Tracy Arndt.
+See the original notices in the corresponding source files.
+
+The project license covers the software, documentation and project contributions
+to the test fixtures. GND source metadata, referenced works and Wikimedia media
+retain their respective terms and credit information in the example records.
+License texts and notices for bundled dependencies are also included in the JARs.

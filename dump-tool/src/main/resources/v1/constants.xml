@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+SPDX-License-Identifier: Apache-2.0
+Transformations by Karaca Kocer and Tracy Arndt.
+Project contact: Michael Büchner, Deutsche Digitale Bibliothek (https://github.com/mbuechner)
+Project development assisted by OpenAI Codex (GPT-6).
+-->
+<vars xmlns="http://www.culturegraph.org/metamorph">
+	<var name="THUMBWIDTH" value="270" />
+	<var name="GND_BASE"   value="https://d-nb.info/gnd/" />
+	<var name="LICENSE"    value="https://creativecommons.org/publicdomain/zero/1.0/" />
+	<var name="DATEREGEXP" value="^((([0]?|[12])[0-9])|([3][01]))[.](([0]?[1-9])|([1][012]))[.][0-9]{2,4}$" />
+</vars>

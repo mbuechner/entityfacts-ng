@@ -1,0 +1,138 @@
+{
+	"@context": {
+		"xsd": "http://www.w3.org/2001/XMLSchema#",
+		"label" : {
+            "@id" : "http://www.w3.org/2000/01/rdf-schema#label",
+            "@language" : "de"
+        },
+		"describedBy" : "http://www.w3.org/2007/05/powder-s#describedby",
+		"valid": {
+			"@id": "http://schema.org/validFrom",
+			"@type": "xsd:dateTime"
+		},
+		"license": {
+			"@id": "http://purl.org/dc/terms/license",
+			"@type": "@id"
+		},
+		
+		"person": "https://d-nb.info/standards/elementset/gnd#Person",
+		"preferredName": "https://d-nb.info/standards/elementset/gnd#preferredName",
+		"academicDegree": {
+			"@id": "https://d-nb.info/standards/elementset/gnd#academicDegree",
+			"@language": "de"
+		},
+		"titleOfNobility": {
+			"@id": "https://d-nb.info/standards/elementset/gnd#titleOfNobility",
+			"@language": "de"
+		},
+		"surname": "https://d-nb.info/standards/elementset/gnd#surname",
+		"prefix": "https://d-nb.info/standards/elementset/gnd#prefix",
+		"forename": "https://d-nb.info/standards/elementset/gnd#forename",
+        "completeName": "https://d-nb.info/standards/elementset/gnd#FullerFormOfNameOfThePerson",
+		"pseudonym" : "https://d-nb.info/standards/elementset/gnd#pseudonym",
+        "realIdentity" : "https://d-nb.info/standards/elementset/gnd#realIdentity",
+        "earlierName": "https://d-nb.info/standards/elementset/gnd#EarlierNameOfThePerson",
+        "laterName": "https://d-nb.info/standards/elementset/gnd#LaterNameOfThePerson",
+		"variantName": "https://d-nb.info/standards/elementset/gnd#variantName",
+		
+		"placeOfBirth": "https://d-nb.info/standards/elementset/gnd#placeOfBirth",
+		"placeOfDeath": "https://d-nb.info/standards/elementset/gnd#placeOfDeath",
+		"placeOfActivity": "https://d-nb.info/standards/elementset/gnd#placeOfActivity",
+		"dateOfBirth": "https://d-nb.info/standards/elementset/gnd#dateOfBirth",
+		"dateOfDeath": "https://d-nb.info/standards/elementset/gnd#dateOfDeath",
+		"dateOfBirthAndDeath": "https://d-nb.info/standards/elementset/gnd#dateOfBirthAndDeath",
+		"periodOfActivity": "https://d-nb.info/standards/elementset/gnd#periodOfActivity",
+		"affiliation": "https://d-nb.info/standards/elementset/gnd#affiliation",
+		"biographicalOrHistoricalInformation": {
+			"@id": "https://d-nb.info/standards/elementset/gnd#biographicalOrHistoricalInformation",
+			"@language": "de"
+		},
+		"professionOrOccupation": "https://d-nb.info/standards/elementset/gnd#professionOrOccupation",
+		"gender": "https://d-nb.info/standards/elementset/gnd#gender",
+		"relatedPerson": {
+			"@id": "https://d-nb.info/standards/elementset/gnd#relatedPerson",
+			"@type": "person"
+		},
+		"familialRelationship": "https://d-nb.info/standards/elementset/gnd#familialRelationship",
+		
+		"family": "https://d-nb.info/standards/elementset/gnd#Family",
+        "associatedDate": "https://d-nb.info/standards/elementset/gnd#associatedDate",
+        
+        "associatedCountry" : {
+            "@id": "https://d-nb.info/standards/elementset/gnd#geographicAreaCode",
+            "@type": "@id"
+        },
+        
+		"depiction": "http://xmlns.com/foaf/0.1/depiction",
+		"image": "http://xmlns.com/foaf/0.1/img",
+		"thumbnail": "http://xmlns.com/foaf/0.1/thumbnail",
+		"url": "http://xmlns.com/foaf/0.1/page",
+
+		"creator": "http://purl.org/dc/elements/1.1/creator",
+		"creditText": "https://schema.org/creditText",
+		"title": "http://purl.org/dc/terms/title",
+		"description": "http://purl.org/dc/terms/description",
+		"restrictions": "http://rdaregistry.info/Elements/u/P60497",
+		"copyrighted": "https://d-nb.info/standards/elementset/dnb#copyrighted",
+		"attributionRequired": "https://d-nb.info/standards/elementset/dnb#attributionRequired",
+		
+		"organisation" : "https://d-nb.info/standards/elementset/gnd#CorporateBody",
+		"dateOfEstablishment" : "https://d-nb.info/standards/elementset/gnd#dateOfEstablishment",
+		"dateOfTermination" : "https://d-nb.info/standards/elementset/gnd#dateOfTermination",
+		"dateOfEstablishmentAndTermination" : "https://d-nb.info/standards/elementset/gnd#dateOfEstablishmentAndTermination",
+		"founder" : "https://d-nb.info/standards/elementset/gnd#founder",
+		"placeOfBusiness" : "https://d-nb.info/standards/elementset/gnd#placeOfBusiness",
+		"associatedPlace" : "https://d-nb.info/standards/elementset/gnd#associatedPlace",
+		"topic" : "https://d-nb.info/standards/elementset/gnd#topic",
+		"relatedOrganisation" : "https://d-nb.info/standards/elementset/gnd#relatedCorporateBody",
+		"homepage" : "https://d-nb.info/standards/elementset/gnd#homepage",
+		
+        "place": "https://d-nb.info/standards/elementset/gnd#PlaceOrGeographicName",
+        "location": "http://purl.org/dc/terms/spatial",
+        "geojson": "https://purl.org/geojson/vocab#",
+        "type": "@type",
+        "Feature": "geojson:Feature",
+        "geometry": "geojson:geometry",
+        "Point": "geojson:Point",
+        "coordinates": {
+            "@container": "@list",
+            "@id": "geojson:coordinates"
+        },
+        
+        "subject": "https://d-nb.info/standards/elementset/gnd#SubjectHeading",
+        "dateOfProduction": {
+            "@id": "https://d-nb.info/standards/elementset/gnd#dateOfProduction",
+            "@type": "xsd:string"
+        },
+        "architect" : "https://d-nb.info/standards/elementset/gnd#architect",
+        "predecessor" : "https://d-nb.info/standards/elementset/gnd#predecessor",
+        "successor" : "https://d-nb.info/standards/elementset/gnd#successor",
+        "isPartOf" : "https://d-nb.info/standards/elementset/gnd#hierarchicalSuperior",
+        "isA" : "https://d-nb.info/standards/elementset/gnd#broaderTermInstantial",
+        "relatedSubject": {
+            "@id": "https://d-nb.info/standards/elementset/gnd#relatedSubjectHeading",
+            "@type": "subject"
+        },
+        
+        
+		"event": "https://d-nb.info/standards/elementset/gnd#ConferenceOrEvent",
+		"placeOfEvent": {
+			"@id": "https://d-nb.info/standards/elementset/gnd#placeOfConferenceOrEvent",
+			"@type": "place"
+		},
+		"organizerOrHost" : "https://d-nb.info/standards/elementset/gnd#organizerOrHost",
+		"dateOfEvent" : "https://d-nb.info/standards/elementset/gnd#dateOfConferenceOrEvent",
+		"relatedEvent": {
+			"@id": "https://d-nb.info/standards/elementset/gnd#relatedConferenceOrEvent",
+			"@type": "event"
+		},
+		
+		
+		"sameAs": "http://schema.org/sameAs",
+		"publisher": "http://purl.org/dc/elements/1.1/publisher",
+		"collection": "https://d-nb.info/standards/elementset/dnb#isDescribedIn",		
+		"name": "http://xmlns.com/foaf/0.1/name",
+		"abbr": "http://dbpedia.org/ontology/abbreviation",
+		"icon": "http://xmlns.com/foaf/0.1/logo"
+	}
+}

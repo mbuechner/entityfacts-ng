@@ -1,0 +1,33 @@
+002@ $0Tp
+003@ $0118505556
+003U $ahttp://d-nb.info/gnd/118505556
+004B $apif
+007K $agnd$0118505556
+028A $PBach$lFamilie : 16.-19. Jh. : Deutschland
+028R $aJohanna Carolina Bach$4rela$01169324479
+028R $aElisabeth Juliana Friederica Altnikol$4rela$0116932326X
+028R $aRegina Susanna Bach$4rela$0116215968
+028R $aAnna Magdalena Bach$4rela$0118505491
+028R $aJohann Ambrosius Bach$4rela$0132249634
+028R $aJohann Jakob Bach$4rela$0135569516
+028R $aJohanna Maria Bach$4rela$0117764523
+028R $aJohann Sebastian Bach$4rela$011850553X
+028R $aCarl Philipp Emanuel Bach$4rela$0118505505
+028R $aMaria Barbara Bach$4rela$0128732369
+028R $aWilhelm Friedemann Bach$4rela$0118505548
+028R $aGottfried Heinrich Bach$4rela$0135754968
+028R $aJohann Gottfried Bach$4rela$0135772559
+028R $aJohann Sebastian Bach$4rela$0124534767
+028R $aJohann Christoph Friedrich Bach$4rela$0118651471
+028R $aJohann Christian Bach$4rela$0118505521
+028R $aWilhelm Friedrich Ernst Bach$4rela$0116025360
+028R $aFriedelena Margaretha Bach$4rela$01019315636
+028R $aJohann Christoph Bach$4rela$0123526566
+028R $aJohann August Bach$4rela$0123566452
+028R $aAnna Carolina Philippina Bach$4rela$01169173039
+028R $aMarie Salome Wiegand$4rela$0139616365
+028R $aChristoph Bach$4rela$0135754933
+041R $aMusiker$4beru$04040841-3
+042B $aXA-DE
+050G $bDeutsche Musikerfamilie
+060R $d16. Jh.-$4rela

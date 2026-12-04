@@ -1,0 +1,81 @@
+002@ $0Tp3
+003@ $0118577166
+003U $ahttp://d-nb.info/gnd/118577166
+006Y $Sisni$00000000121333953
+007K $agnd$0118577166
+028@ $aTh. Mann
+028@ $aT. Mann
+028@ $aTamāsa Māna
+028@ $aT'omas Mani
+028@ $aTūmās Mān
+028@ $aTōmās Mān
+028@ $aTuomasi-Man
+028@ $aTuomasi Man
+028@ $aTômasu Man
+028@ $aT'omasu Man
+028@ $aT'omasŭ Man
+028@ $aTômas Mân
+028@ $aTōmas Mann
+028@ $aTomass Manns
+028@ $aTômas Man
+028@ $aTōmasu Man
+028@ $aTuo ma si Man
+028@ $aPaul Thomas Mann
+028@ $aTomas Manas
+028@ $aTomas Man
+028@ $aTomasz Mann
+028@ $aTomas Mann
+028@ $aTomasu Man
+028@ $aT’omas Mani
+028@ $aTo ma seu Man
+028@ $aTo ma seu Man
+028@ $a토마스 만
+028@ $a만 토마스
+028@ $aТомас Манн
+028@ $aתומס מאן
+028@ $aトーマス マン
+028@ $a托马斯 曼
+028@ $a托瑪斯 曼
+028@ $aトーマス マン
+028@ $a托马斯·曼
+028@ $aトーマス マン
+028@ $aتوماس مان
+028@ $aتوماس مان
+028@ $aPaul Thomas Mann$4nawi
+028A $aMann$dThomas
+028R $aIda Herz$4rela$0116759305$vArchivarin
+028R $aHilde Reach$4rela$0120271354$vSekretärin
+028R $aKonrad Kellen$4rela$0116117036$vSekretär
+028R $aMann, Familie : 16. Jh.-$4rela$0118577182
+028R $aKatia Mann$4bezf$011857714X$vEhefrau
+028R $aGolo Mann$4bezf$0118577123$vSohn
+028R $aMonika Mann$4bezf$0116733721$vTochter
+028R $aElisabeth Mann-Borgese$4bezf$0119141612$vTochter
+028R $aMichael Mann$4bezf$0118577115$vSohn
+028R $aStefan Mann$4bezf$0137501102$vUrenkel
+028R $aPeter Pringsheim$4bezf$0116290706$vSchwager
+028R $aHedwig Pringsheim-Dohm$4bezf$0118814117$vSchwiegermutter
+028R $aHeinrich Mann$4bezf$0118577131$vBruder
+028R $aViktor Mann$4bezf$011673356X$vBruder
+028R $aJulia Mann$4bezf$0119007290$vMutter
+028R $aJulia Löhr$4bezf$01197329552$vSchwester
+028R $aFrido Mann$4bezf$0116736488$vEnkel
+028R $aGustaf Gründgens$4bezf$0118542850$vSchwiegersohn
+028R $aHeinrich Mann$4bezf$0137103433$vVater
+028R $aErika Mann$4bezf$0118747436$vTochter
+028R $aKlaus Mann$4bezf$0118577158$vSohn
+028R $aCarla Mann$4bezf$0137103603$vSchwester
+032T $am
+041R $aSchriftsteller$4beru$04053309-8
+041R $aIntellektueller$4beru$04027249-7
+041R $aMusiker$4beru$04040841-3
+041R $aLyriker$4beru$04168391-2
+042B $aXA-DE
+042B $aXA-CH
+042B $aXD-US
+042B $aXB-JP
+050G $b1914-1918 patriotische Einstellung, später Distanzierung davon; Remigration in die Schweiz; Nobelpreis (Literatur) 1929
+060R $a06.06.1875$b12.08.1955$4datx
+065R $aLübeck$4ortg$04036483-5
+065R $aZürich$4orts$04068038-1
+070A/02 $SDE-Wi17FP$0B82E0485148B4958A2880070EA2C7478

@@ -1,0 +1,19 @@
+002@ $0Tb
+003@ $0978249761
+003U $ahttp://d-nb.info/gnd/10140798-1
+006Y $Sisni$00000000122905087
+007K $agnd$010140798-1
+029@ $aNationalbibliothek (Deutschland)
+029@ $aDNB
+029@ $aGerman National Library (Deutsche Nationalbibliothek)
+029A $aDeutsche Nationalbibliothek
+029R $aDeutsche Bibliothek (Frankfurt am Main; Leipzig)$4vorg$02115538-0
+029R $aDeutsche Bücherei (Leipzig)$4vorg$02007829-8
+041R $aNationalbibliothek$4obin$04171211-0
+042B $aXA-DE-SN
+042B $aXA-DE-HE
+050E $aHomepage$uhttps://www.dnb.de/DE/Home/home_node.html
+060R $a29.06.2006$4datb
+065R $aDeutschland$4geoa$04011882-4
+065R $aFrankfurt am Main$4orta$04018118-2
+065R $aLeipzig$4orta$04035206-7

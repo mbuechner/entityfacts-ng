@@ -1,0 +1,85 @@
+<!--
+SPDX-License-Identifier: Apache-2.0
+Project contact: Michael Büchner, Deutsche Digitale Bibliothek (https://github.com/mbuechner)
+Project development assisted by OpenAI Codex (GPT-6).
+-->
+# GND exportieren
+
+Ein Java-25-JAR übernimmt alle drei Jobs. Der Download filtert PICA+ nach Personen und Familien (`Tp`), Geografika (`Tg`), Körperschaften (`Tb`) und Veranstaltungen (`Tf`). Der Exporter erzeugt pro Treffer eine JSON-LD-Zeile. Der Indexer speichert jede Zeile unter ihrer GND-ID.
+
+## Schnellprobe
+
+Im Projektstamm bauen und mit dem mitgelieferten Bestand starten. Die fünf Treffer landen auf stdout, das Protokoll auf stderr.
+
+```sh
+mvn -pl dump-tool clean verify
+java -jar dump-tool/target/entityfacts-ng-dump-tool.jar --input data/examples/gnd.pica --offline --format ndjson --output - --gzip=false
+```
+
+## Drei Profile, ein Tagesstand
+
+| Job | Liest | Schreibt |
+|---|---|---|
+| [download](../jobs/download/.env.example) | expandierten CATMIR-Records-Endpunkt | `data/gnd-auswahl.pica.gz` |
+| [jsonld](../jobs/jsonld/.env.example) | PICA+-Datei, optional MySQL und Wikimedia Commons | `data/entityfacts.ndjson.gz` |
+| [sparkey](../jobs/sparkey/.env.example) | genau diesen NDJSON-Dump | `data/entityfacts.sparkey/{records.spi,records.spl}` |
+
+Für einen neuen Checkout die drei Vorlagen in ihre Jobverzeichnisse kopieren. Die folgenden Bash-Befehle erhalten vorhandene Profile.
+
+```sh
+umask 077
+for job in download jsonld sparkey; do
+  test -f "jobs/$job/.env" || cp "jobs/$job/.env.example" "jobs/$job/.env"
+done
+```
+
+Im Downloadprofil die eigene CATMIR-URL eintragen. Das JSON-LD-Profil liest `DATABASE_URL`, `DATABASE_USERNAME` und `DATABASE_PASSWORD`. Der Datenbanknutzer braucht Leserechte auf `facts` und `sources`. Für einen Offline-Dump `OFFLINE=true` setzen.
+
+`BASE_URL` im JSON-LD-Profil legt die öffentliche Adresse für neue Dumps fest. Standard ist `https://hub.culturegraph.org/entityfacts/`. Bei `BASE_URL=https://daten.example.org/entityfacts/` erzeugt der Exporter für die IDN `102488177` folgende Werte.
+
+| JSON-LD-Feld | Wert |
+|---|---|
+| `describedBy.@id` | `https://daten.example.org/entityfacts/102488177` |
+| `@context` | `https://daten.example.org/entityfacts/context/v1/entityfacts.jsonld` |
+| `@id` der GND-Entität | `https://d-nb.info/gnd/102488177` |
+
+Bei einem Pfadpräfix wie `/entityfacts/` muss der Dienst unter diesem Präfix erreichbar sein. Anschließend alle drei Jobs aus dem Projektstamm starten.
+
+```sh
+(cd jobs/download && java -jar ../../dump-tool/target/entityfacts-ng-dump-tool.jar) &&
+(cd jobs/jsonld   && java -jar ../../dump-tool/target/entityfacts-ng-dump-tool.jar) &&
+(cd jobs/sparkey  && java -jar ../../dump-tool/target/entityfacts-ng-dump-tool.jar)
+```
+
+In PowerShell führt dieselbe Schleife die Schritte aus.
+
+```powershell
+foreach ($job in 'download', 'jsonld', 'sparkey') {
+    Push-Location "jobs/$job" -ErrorAction Stop
+    try {
+        java -jar ../../dump-tool/target/entityfacts-ng-dump-tool.jar
+        if ($LASTEXITCODE) { throw "Job $job failed with exit code $LASTEXITCODE" }
+    } finally { Pop-Location }
+}
+```
+
+Der Exporter liest `.env` aus dem Arbeitsverzeichnis und löst dort auch relative Pfade auf. PICA- und NDJSON-Dateien werden nach Erfolg atomar ersetzt. Sparkey verlangt für jeden Lauf ein **neues** Zielverzeichnis in einem vorhandenen Elternverzeichnis. Beim Wiederholen z. B. aus `jobs/sparkey` den Parameter `--output ../../data/zweiter-stand.sparkey` übergeben.
+
+## Die Schalter, die zählen
+
+| Einstellung | Verhalten |
+|---|---|
+| `NUM_RECORDS=-1` oder `-n -1` | Alle passenden Datensätze. `0` schreibt keinen, `-n 500` die ersten 500 Treffer in Eingabereihenfolge. Die Jobprofile verwenden `-1`. |
+| `INPUT` oder `CATMIR_URL` | Genau eine Quelle auf der höchsten gesetzten Konfigurationsebene. Die URL gehört ins Downloadprofil. |
+| `FORMAT=pica`, `ndjson`, `array`, `sparkey` | Rohdaten, ein Objekt pro Zeile, JSON-Array oder lokaler Schlüsselindex. `OUTPUT=-` schreibt einen Datenstrom auf stdout. |
+| `GZIP`, `GZIP_LEVEL`, `SPARKEY_SNAPPY` | `.gz` wählt gzip für Dateien. `--gzip` aktiviert es auch auf stdout. Sparkey komprimiert seine Daten unabhängig davon in 8-KiB-Snappy-Blöcken. |
+| `STRICT_JSON_VALIDATION` | Standard `true` erkennt doppelte Feldnamen. `false` lässt sie bei Nutzdaten zu. Für den Index bleibt eine eindeutige GND-ID erforderlich. |
+| `LANGUAGE`, `DUMP_PROGRESS_INTERVAL_SECONDS` | `de` steuert sprachabhängige Mapping-Felder. Fortschritt erscheint standardmäßig alle 30 Sekunden, bei `0` nur die Abschlussbilanz. Hilfe, Fehler und Protokoll sind auf Englisch. |
+
+Die Kommandozeile hat Vorrang, danach folgen direkte Prozessvariablen, die unterstützten Präfixvarianten, `.env` und die Programmstandards. Einträge in `.env` haben die Form `SCHLÜSSEL=Wert` in UTF-8. `--help` zeigt die CLI-Optionen. Die Jobvorlagen erklären die Einstellungen am Einsatzort.
+
+## Vom Datensatz zum ETag
+
+Der Splitter wählt anhand von PICA `002@` das Metamorph-Mapping. MySQL ergänzt LOD-Links, SQLite speichert Antworten von Wikimedia Commons inklusive Negativtreffern über mehrere Läufe. Der nächste Job kann nach einem Abbruch mit demselben Cache weiterarbeiten. `--offline` verwendet leere Anreicherungsantworten. [Splitter](src/main/resources/gnd_type_splitter.xml) · [Mapping-Regeln](src/main/resources/v1)
+
+Der Indexer übernimmt die UTF-8-Zeile ohne Zeilentrenner. Unter `<GND-ID>` liegt das JSON-LD, unter `etag:<GND-ID>` dessen SHA-256. Bei mehrfacher ID gewinnt die letzte passende Zeile. Auch Umlenksätze lassen sich über `describedBy.@id` zuordnen. [HTTP-Semantik](../service/README.md)

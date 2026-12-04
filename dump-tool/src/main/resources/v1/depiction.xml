@@ -1,0 +1,125 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+SPDX-License-Identifier: Apache-2.0
+Transformations by Karaca Kocer and Tracy Arndt.
+Project contact: Michael Büchner, Deutsche Digitale Bibliothek (https://github.com/mbuechner)
+Project development assisted by OpenAI Codex (GPT-6).
+-->
+<!-- include file for depiction. 
+     refactored to be used both for people and organisations Karaca Kocer, Jan. 2016 -->
+<rules xmlns="http://www.culturegraph.org/metamorph">
+	<entity name="depiction" sameEntity="true">
+
+		<data name="@id" source="depiction.image" />
+        
+        <combine name="url" value="${url}${filename}" sameEntity="true">
+            <choose name="url">
+                <combine name="url" value="${url}">
+                    <data source="depiction.image">
+                        <regexp match="http[s]?://commons.wikimedia.org/wiki/Special:FilePath/" />
+                    </data>
+                    <data source="_id" name="url">
+                        <constant value="https://commons.wikimedia.org/wiki/File:" />
+                    </data>
+                </combine>
+                <combine name="url" value="${url}">
+                    <data source="depiction.image">
+                        <regexp match="http[s]?://upload.wikimedia.org/wikipedia/de/" />
+                    </data>
+                    <data source="_id" name="url">
+                        <constant value="https://de.wikipedia.org/wiki/Datei:" />
+                    </data>
+                </combine>
+                <combine name="url" value="${url}">
+                    <data source="depiction.image">
+                        <regexp match="http[s]?://upload.wikimedia.org/wikipedia/en/" />
+                    </data>
+                    <data source="_id" name="url">
+                        <constant value="https://en.wikipedia.org/wiki/File:" />
+                    </data>
+                </combine>
+            </choose>
+            <data source="depiction.image" name="filename">
+                <regexp match="(?!.*/).*" format="${0}" />
+                <compose postfix="?uselang=$[LANGUAGE]" />
+            </data>
+        </combine>
+
+		<entity name="thumbnail">
+			<combine name="@id" value="${url}${filename}" sameEntity="true">
+				<choose name="url">
+					<combine name="url" value="${url}">
+						<data source="depiction.image">
+							<regexp match="http[s]?://commons.wikimedia.org/wiki/Special:FilePath/" />
+						</data>
+						<data source="_id" name="url">
+							<constant value="https://commons.wikimedia.org/wiki/Special:FilePath/" />
+						</data>
+					</combine>
+					<combine name="url" value="${url}">
+						<data source="depiction.image">
+							<regexp match="http[s]?://upload.wikimedia.org/wikipedia/de/" />
+						</data>
+						<data source="_id" name="url">
+							<constant value="https://de.wikipedia.org/wiki/Special:FilePath/" />
+						</data>
+					</combine>
+					<combine name="url" value="${url}">
+						<data source="depiction.image">
+							<regexp match="http[s]?://upload.wikimedia.org/wikipedia/en/" />
+						</data>
+						<data source="_id" name="url">
+							<constant value="https://en.wikipedia.org/wiki/Special:FilePath/" />
+						</data>
+					</combine>
+				</choose>
+				<data source="depiction.image" name="filename">
+					<regexp match="(?!.*/).*" format="${0}" />
+					<compose postfix="?width=$[THUMBWIDTH]" />
+				</data>
+			</combine>
+		</entity>
+        
+        <!-- added Nov. 2021 for https://jira.dnb.de/browse/ILT-6993 Karaca -->
+        <data name="publisher" source="depiction.source" />
+ <!-- 
+        <data name="title" source="depiction.objectName" />              
+        <data name="description" source="depiction.description" />
+ -->
+        <entity name="creator[]">
+            <if>
+                <data source="depiction.extmetadata" name="">
+                    <equals string="ok" />
+                </data>
+            </if>
+            <data name="" source="depiction.artist" />
+        </entity>
+        
+        <entity name="creditText[]">
+            <if>
+                <data source="depiction.extmetadata" name="">
+                    <equals string="ok" />
+                </data>
+            </if>
+            <data name="" source="depiction.credit" />
+        </entity> 
+        
+        <data name="copyrighted" source="depiction.copyrighted" />
+        
+        <entity name="license[]">
+            <if>
+                <data source="depiction.license" name="">
+                    <equals string="ok" />
+                </data>
+            </if>
+            <entity name="">
+                <data name="@id"  source="depiction.licenseid" />
+                <data name="abbr" source="depiction.licenseshort" />
+                <data name="name" source="depiction.usageTerms" />
+                <data name="attributionRequired" source="depiction.attributionRequired" />
+                <data name="restrictions" source="depiction.restrictions" />
+            </entity>
+        </entity> <!-- License --> 
+    </entity> <!-- Depiction -->
+</rules>
+    

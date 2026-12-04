@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: Apache-2.0
+# Project contact: Michael Büchner, Deutsche Digitale Bibliothek (https://github.com/mbuechner)
+# Project development assisted by OpenAI Codex (GPT-6).
+# Replace the placeholder digest with the published runner's digest.
+refresh:
+  image: "image-registry.openshift-image-registry.svc:5000/entityfacts-ng/entityfacts-ng-refresh@sha256:REPLACE_WITH_RUNNER_DIGEST"
+  schedule: "15 1 * * *"
+  timeZone: Europe/Berlin
+  storage:
+    dumps:
+      accessMode: ReadWriteMany
+      # existingClaim: entityfacts-ng-shared-dumps
+  secrets:
+    download: entityfacts-ng-download
+    jsonld: entityfacts-ng-jsonld
+    sparkey: entityfacts-ng-sparkey
+autoscaling:
+  enabled: true
+  minReplicas: 2
+  maxReplicas: 8
+  targetCPUUtilizationPercentage: 70
+resources:
+  requests:
+    cpu: 500m
+route:
+  enabled: true

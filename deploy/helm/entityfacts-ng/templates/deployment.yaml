@@ -1,0 +1,111 @@
+{{- /*
+SPDX-License-Identifier: Apache-2.0
+Project contact: Michael Büchner, Deutsche Digitale Bibliothek (https://github.com/mbuechner)
+Project development assisted by OpenAI Codex (GPT-6).
+*/ -}}
+{{- $name := printf "ef-%s" .Release.Name }}
+{{- $deployment := lookup "apps/v1" "Deployment" .Release.Namespace $name }}
+{{- $image := printf "image-registry.openshift-image-registry.svc:5000/%s/%s:unpublished" .Release.Namespace $name }}
+{{- $release := "bootstrap" }}
+{{- $replicas := 0 }}
+{{- if $deployment }}
+  {{- $template := $deployment.spec.template }}
+  {{- $annotations := $template.metadata.annotations | default dict }}
+  {{- $release = required "Existing Deployment has no data release ID. Install this chart under a new Helm release name and migrate traffic after its first publication." (coalesce (index $annotations "mbuechner.github.io/release") (index $annotations "entityfacts.dnb.de/release")) }}
+  {{- range $template.spec.containers }}
+    {{- if eq .name "service" }}
+      {{- $image = .image }}
+    {{- end }}
+  {{- end }}
+  {{- if ne $release "bootstrap" }}
+    {{- if not (regexMatch "@sha256:[a-f0-9]{64}$" $image) }}
+      {{- fail "The running service release has no immutable image digest" }}
+    {{- end }}
+    {{- $replicas = ternary $deployment.spec.replicas $.Values.replicaCount $.Values.autoscaling.enabled }}
+  {{- end }}
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ef-{{ .Release.Name }}
+  {{- if $deployment }}
+  # Reject a stale upgrade if a release or HPA update races Helm's lookup.
+  resourceVersion: {{ $deployment.metadata.resourceVersion | quote }}
+  {{- end }}
+  labels:
+    {{- include "entityfacts-ng.labels" . | nindent 4 }}
+spec:
+  replicas: {{ $replicas }}
+  progressDeadlineSeconds: {{ .Values.refresh.rolloutTimeoutSeconds }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      {{- include "entityfacts-ng.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      annotations:
+        mbuechner.github.io/release: {{ $release | quote }}
+      labels:
+        {{- include "entityfacts-ng.selectorLabels" . | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: service
+          image: {{ $image | quote }}
+          env:
+            - name: ENTITYFACTS_NG_SNAPSHOT
+              value: /data
+            - name: ENTITYFACTS_NG_DUMPS
+              value: /dumps
+          ports:
+            - name: http
+              containerPort: 8080
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          startupProbe:
+            httpGet:
+              path: /health/ready
+              port: http
+            {{- toYaml .Values.probes.startup | nindent 12 }}
+          readinessProbe:
+            httpGet:
+              path: /health/ready
+              port: http
+            {{- toYaml .Values.probes.readiness | nindent 12 }}
+          livenessProbe:
+            httpGet:
+              path: /health/live
+              port: http
+            {{- toYaml .Values.probes.liveness | nindent 12 }}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - name: dumps
+              mountPath: /dumps
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+            - name: shm
+              mountPath: /dev/shm
+              readOnly: true
+      volumes:
+        - name: dumps
+          persistentVolumeClaim:
+            claimName: {{ include "entityfacts-ng.dumpClaim" . | quote }}
+            readOnly: true
+        - name: tmp
+          emptyDir: {}
+        - name: shm
+          emptyDir:
+            medium: Memory

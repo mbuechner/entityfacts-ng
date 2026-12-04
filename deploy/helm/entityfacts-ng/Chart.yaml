@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+# Project contact: Michael Büchner, Deutsche Digitale Bibliothek (https://github.com/mbuechner)
+# Project development assisted by OpenAI Codex (GPT-6).
+apiVersion: v2
+name: entityfacts-ng
+description: Daily GND data publication and read-only Entity Facts JSON-LD service for OpenShift
+home: https://github.com/mbuechner/entityfacts-ng
+maintainers:
+  - name: Michael Büchner
+    url: https://github.com/mbuechner
+type: application
+version: 0.4.0
+kubeVersion: ">=1.27.0-0"

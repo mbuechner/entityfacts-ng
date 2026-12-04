@@ -1,0 +1,39 @@
+{{- /*
+SPDX-License-Identifier: Apache-2.0
+Project contact: Michael Büchner, Deutsche Digitale Bibliothek (https://github.com/mbuechner)
+Project development assisted by OpenAI Codex (GPT-6).
+*/ -}}
+{{- $name := printf "ef-%s" .Release.Name }}
+apiVersion: image.openshift.io/v1
+kind: ImageStream
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "entityfacts-ng.labels" . | nindent 4 }}
+---
+apiVersion: build.openshift.io/v1
+kind: BuildConfig
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "entityfacts-ng.labels" . | nindent 4 }}
+spec:
+  runPolicy: Serial
+  triggers: []
+  successfulBuildsHistoryLimit: 7
+  failedBuildsHistoryLimit: 3
+  completionDeadlineSeconds: {{ .Values.refresh.buildTimeoutSeconds }}
+  source:
+    type: Binary
+    binary: {}
+  strategy:
+    type: Docker
+    dockerStrategy:
+      dockerfilePath: Containerfile
+      forcePull: true
+  output:
+    to:
+      kind: ImageStreamTag
+      name: {{ printf "%s:candidate" $name | quote }}
+  resources:
+    {{- toYaml .Values.refresh.buildResources | nindent 4 }}

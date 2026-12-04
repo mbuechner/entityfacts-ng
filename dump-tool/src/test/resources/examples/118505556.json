@@ -1,0 +1,151 @@
+[
+{
+  "@context" : "https://hub.culturegraph.org/entityfacts/context/v1/entityfacts.jsonld",
+  "@id" : "https://d-nb.info/gnd/118505556",
+  "describedBy" : {
+    "valid" : "2026-01-30T15:38:22Z",
+    "license" : "https://creativecommons.org/publicdomain/zero/1.0/",
+    "@id" : "https://hub.culturegraph.org/entityfacts/118505556"
+  },
+  "preferredName" : "Bach, Familie : 16.-19. Jh. : Deutschland",
+  "surname" : "Bach, Familie : 16.-19. Jh. : Deutschland",
+  "@type" : "family",
+  "associatedDate" : [ "16. Jh.-" ],
+  "associatedCountry" : [ {
+    "@id" : "https://d-nb.info/standards/vocab/gnd/geographic-area-code#XA-DE",
+    "preferredName" : "Deutschland"
+  } ],
+  "professionOrOccupation" : [ {
+    "@id" : "https://d-nb.info/gnd/4040841-3",
+    "preferredName" : "Musiker"
+  } ],
+  "biographicalOrHistoricalInformation" : "Deutsche Musikerfamilie",
+  "relatedPerson" : [ {
+    "@id" : "https://d-nb.info/gnd/1169324479",
+    "preferredName" : "Johanna Carolina Bach"
+  }, {
+    "@id" : "https://d-nb.info/gnd/116932326X",
+    "preferredName" : "Elisabeth Juliana Friederica Altnikol"
+  }, {
+    "@id" : "https://d-nb.info/gnd/116215968",
+    "preferredName" : "Regina Susanna Bach"
+  }, {
+    "@id" : "https://d-nb.info/gnd/118505491",
+    "preferredName" : "Anna Magdalena Bach"
+  }, {
+    "@id" : "https://d-nb.info/gnd/132249634",
+    "preferredName" : "Johann Ambrosius Bach"
+  }, {
+    "@id" : "https://d-nb.info/gnd/135569516",
+    "preferredName" : "Johann Jakob Bach"
+  }, {
+    "@id" : "https://d-nb.info/gnd/117764523",
+    "preferredName" : "Johanna Maria Bach"
+  }, {
+    "@id" : "https://d-nb.info/gnd/11850553X",
+    "preferredName" : "Johann Sebastian Bach"
+  }, {
+    "@id" : "https://d-nb.info/gnd/118505505",
+    "preferredName" : "Carl Philipp Emanuel Bach"
+  }, {
+    "@id" : "https://d-nb.info/gnd/128732369",
+    "preferredName" : "Maria Barbara Bach"
+  }, {
+    "@id" : "https://d-nb.info/gnd/118505548",
+    "preferredName" : "Wilhelm Friedemann Bach"
+  }, {
+    "@id" : "https://d-nb.info/gnd/135754968",
+    "preferredName" : "Gottfried Heinrich Bach"
+  }, {
+    "@id" : "https://d-nb.info/gnd/135772559",
+    "preferredName" : "Johann Gottfried Bach"
+  }, {
+    "@id" : "https://d-nb.info/gnd/124534767",
+    "preferredName" : "Johann Sebastian Bach"
+  }, {
+    "@id" : "https://d-nb.info/gnd/118651471",
+    "preferredName" : "Johann Christoph Friedrich Bach"
+  }, {
+    "@id" : "https://d-nb.info/gnd/118505521",
+    "preferredName" : "Johann Christian Bach"
+  }, {
+    "@id" : "https://d-nb.info/gnd/116025360",
+    "preferredName" : "Wilhelm Friedrich Ernst Bach"
+  }, {
+    "@id" : "https://d-nb.info/gnd/1019315636",
+    "preferredName" : "Friedelena Margaretha Bach"
+  }, {
+    "@id" : "https://d-nb.info/gnd/123526566",
+    "preferredName" : "Johann Christoph Bach"
+  }, {
+    "@id" : "https://d-nb.info/gnd/123566452",
+    "preferredName" : "Johann August Bach"
+  }, {
+    "@id" : "https://d-nb.info/gnd/1169173039",
+    "preferredName" : "Anna Carolina Philippina Bach"
+  }, {
+    "@id" : "https://d-nb.info/gnd/139616365",
+    "preferredName" : "Marie Salome Wiegand"
+  }, {
+    "@id" : "https://d-nb.info/gnd/135754933",
+    "preferredName" : "Christoph Bach"
+  } ],
+  "sameAs" : [ {
+    "@id" : "https://d-nb.info/gnd/118505556/about",
+    "collection" : {
+      "abbr" : "DNB",
+      "name" : "Gemeinsame Normdatei (GND) im Katalog der Deutschen Nationalbibliothek",
+      "publisher" : "Deutsche Nationalbibliothek",
+      "icon" : "https://www.dnb.de/SiteGlobals/Frontend/DNBWeb/Images/favicon.png?__blob=normal&v=4"
+    }
+  }, {
+    "@id" : "https://kalliope-verbund.info/gnd/118505556",
+    "collection" : {
+      "abbr" : "DE-611",
+      "name" : "Kalliope Verbundkatalog",
+      "publisher" : "Staatsbibliothek zu Berlin - Preußischer Kulturbesitz",
+      "icon" : "https://kalliope-verbund.info/img/favicon.ico"
+    }
+  }, {
+    "@id" : "https://www.deutsche-biographie.de/pnd118505556.html#adbcontent",
+    "collection" : {
+      "abbr" : "ADB",
+      "name" : "Allgemeine Deutsche Biographie (ADB)",
+      "publisher" : "Historische Kommission bei der Bayerischen Akademie der Wissenschaften und Bayerische Staatsbibliothek",
+      "icon" : "https://www.deutsche-biographie.de/favicon.ico"
+    }
+  }, {
+    "@id" : "https://www.deutsche-biographie.de/pnd118505556.html#ndbcontent",
+    "collection" : {
+      "abbr" : "NDB",
+      "name" : "Neue Deutsche Biographie (NDB)",
+      "publisher" : "Historische Kommission bei der Bayerischen Akademie der Wissenschaften und Bayerische Staatsbibliothek",
+      "icon" : "https://www.deutsche-biographie.de/favicon.ico"
+    }
+  }, {
+    "@id" : "https://www.deutsche-digitale-bibliothek.de/person/gnd/118505556",
+    "collection" : {
+      "abbr" : "DDB",
+      "name" : "Deutsche Digitale Bibliothek",
+      "publisher" : "Deutsche Digitale Bibliothek",
+      "icon" : "https://www.deutsche-digitale-bibliothek.de/favicon.ico"
+    }
+  }, {
+    "@id" : "http://viaf.org/viaf/37707496",
+    "collection" : {
+      "abbr" : "VIAF",
+      "name" : "Virtual International Authority File (VIAF)",
+      "publisher" : "OCLC",
+      "icon" : "http://viaf.org/viaf/images/viaf.ico"
+    }
+  }, {
+    "@id" : "http://www.wikidata.org/entity/Q169509",
+    "collection" : {
+      "abbr" : "WIKIDATA",
+      "name" : "Wikidata",
+      "publisher" : "Wikimedia Foundation Inc.",
+      "icon" : "https://www.wikidata.org/static/favicon/wikidata.ico"
+    }
+  } ]
+}
+]

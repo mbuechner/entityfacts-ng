@@ -1,0 +1,25 @@
+{
+  "https://commons.wikimedia.org/wiki/Special:FilePath/DNB.svg": {
+    "Artist": "Deutsche Nationalbibliothek",
+    "Credit": "https://www.dnb.de/SiteGlobals/Frontend/DNBWeb/Images/logo.svg?__blob=normal",
+    "Copyrighted": "false",
+    "License": "pd"
+  },
+  "https://commons.wikimedia.org/wiki/Special:FilePath/Thomas%20Mann%201929.jpg": {
+    "Artist": "Nobel Foundation",
+    "Credit": "https://www.nobelprize.org/images/mann-12963-portrait-mini-2x.jpg",
+    "Copyrighted": "false",
+    "License": "pd"
+  },
+  "https://commons.wikimedia.org/wiki/Special:FilePath/Cityscape%20Berlin.jpg": {
+    "Artist": "Thomas Wolf, www.foto-tw.de",
+    "Credit": "Own work",
+    "Copyrighted": "true",
+    "License": "cc-by-sa-3.0",
+    "LicenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+    "LicenseShortName": "CC BY-SA 3.0",
+    "UsageTerms": "Creative Commons Attribution-Share Alike 3.0",
+    "AttributionRequired": "true",
+    "Restrictions": ""
+  }
+}

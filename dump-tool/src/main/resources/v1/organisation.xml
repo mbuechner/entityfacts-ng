@@ -1,0 +1,154 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+SPDX-License-Identifier: Apache-2.0
+Transformations by Karaca Kocer and Tracy Arndt.
+Project contact: Michael Büchner, Deutsche Digitale Bibliothek (https://github.com/mbuechner)
+Project development assisted by OpenAI Codex (GPT-6).
+-->
+<rules xmlns="http://www.culturegraph.org/metamorph" xmlns:xi="http://www.w3.org/2001/XInclude">
+    <!-- type information -->
+    <data name="\@type" source="_id">
+        <constant value="organisation" />
+    </data>
+    
+    <call-macro name="name-from-029x" label="preferredName" field_name="029A" />
+
+    <entity name="variantName[]" flushWith="record">
+            <call-macro name="name-from-029x" label="" field_name="029@" />
+            <call-macro name="name-from-029x" label="" field_name="029P" />
+    </entity>
+   
+    <call-macro name="dates-from-060R" label="dateOfEstablishment[]" subfield="a"  filter="datb" />     
+    <call-macro name="dates-from-060R" label="dateOfTermination[]"   subfield="b"  filter="datb"  />     
+    <call-macro name="dates-from-060R" label="dateOfEstablishmentAndTermination[]" filter="datb" subfield="d" />    
+  
+    <entity name="founder[]" flushWith="record">
+	    <entity name="" flushWith="028R" reset="true" sameEntity="true">
+	        <if>
+	            <data source="028R.4">
+	                <equals string="grue"/>
+	            </data>
+	        </if>           
+            <call-macro name="get-id-from-field"  field_name="028R.0" /> 
+	        <call-macro name="name-from-028x" label="preferredName" field_name="028R" />
+	    </entity>
+	</entity> 
+	   
+    <entity name="relatedPerson[]" flushWith="record">
+        <entity name="" flushWith="028R" reset="true" sameEntity="true">
+            <if>
+                <data source="028R.4">
+                    <whitelist>
+                        <entry name="stif" />
+                        <entry name="feie" />
+                        <entry name="bete" />
+                        <entry name="korr" />
+                        <entry name="musi" />
+                        <entry name="rela" />
+                        <entry name="vbal" />
+                        <entry name="them" />
+                    </whitelist>
+                </data>
+            </if>          
+            <call-macro name="get-id-from-field"  field_name="028R.0" />
+            <call-macro name="name-from-028x" label="preferredName" field_name="028R" />
+        </entity>
+    </entity>
+    
+    <entity name="placeOfBusiness[]" flushWith="record">
+        <entity name="" flushWith="065R" reset="true" sameEntity="true">
+            <if>
+                <data source="065R.4">
+                    <equals string="orta"/>
+                </data>
+            </if>           
+            <call-macro name="get-id-from-field"  field_name="065R.0" />  
+            <call-macro name="preferred-name-from-065R-or-041R" field_name="065R" />
+        </entity>
+    </entity> 
+ 
+    <entity name="associatedPlace[]" flushWith="record">
+        <entity name="" flushWith="065R" reset="true" sameEntity="true">
+            <if>
+                <data source="065R.4">
+                    <whitelist>
+                        <entry name="adue" />
+                        <entry name="bete" />
+                        <entry name="geoa" />
+                        <entry name="vbal" />
+                        <entry name="rela" />
+                        <entry name="geow" />
+                        <entry name="obpa" />
+                        <entry name="nazw" />
+                    </whitelist>
+                </data>
+            </if>           
+            <call-macro name="get-id-from-field"  field_name="065R.0" />  
+            <call-macro name="preferred-name-from-065R-or-041R" field_name="065R" />
+        </entity>
+    </entity>
+      
+    <call-macro name="get-associated-country-array-from-042B" />
+    
+    <call-macro name="get-isA-array" />
+      
+    <call-macro name="get-topic-array" />   
+
+    <call-macro name="biographicalOrHistoricalInformation" />
+    
+    <entity name="predecessor[]" flushWith="record">
+		<entity name="" flushWith="029R" reset="true" sameEntity="true">
+		    <if>
+		        <data source="029R.4">
+		            <equals string="vorg" />
+		        </data>
+		    </if>           
+		    <call-macro name="get-id-from-field" field_name="029R.0" />  
+		    <call-macro name="name-from-029x"    field_name="029R" label="preferredName" />
+		</entity>
+    </entity>    
+    
+    <entity name="successor[]" flushWith="record">
+		<entity name="" flushWith="029R" reset="true" sameEntity="true">
+		    <if>
+		        <data source="029R.4">
+		            <equals string="nach" />
+		        </data>
+		    </if>           
+		    <call-macro name="get-id-from-field" field_name="029R.0" />  
+		    <call-macro name="name-from-029x"    field_name="029R" label="preferredName" />
+		</entity>
+    </entity>    
+    
+    <entity name="isPartOf[]" flushWith="record">       
+		<entity name="" flushWith="029R" reset="true" sameEntity="true">
+		    <if>
+		        <data source="029R.4">
+		            <equals string="adue" />
+		        </data>
+		    </if>           
+		    <call-macro name="get-id-from-field"  field_name="029R.0" />  
+		    <call-macro name="name-from-029x"     field_name="029R" label="preferredName" />
+		</entity>
+    </entity>
+    
+    <entity name="relatedOrganisation[]" flushWith="record">       
+        <entity name="" flushWith="029R" reset="true" sameEntity="true">
+            <if>
+                <data source="029R.4">
+                    <whitelist>
+                        <entry name="stif" />
+                        <entry name="bete" />
+                        <entry name="mitg" />
+                        <entry name="rela" />
+                        <entry name="vbal" />
+                    </whitelist>
+                </data>
+            </if>
+            <call-macro name="get-id-from-field" field_name="029R.0" />  
+            <call-macro name="name-from-029x"    field_name="029R" label="preferredName" />
+        </entity>
+    </entity>
+    
+    <call-macro name="get-homepage-array" />
+</rules>

@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# Project contact: Michael Büchner, Deutsche Digitale Bibliothek (https://github.com/mbuechner)
+# Project development assisted by OpenAI Codex (GPT-6).
+/data/examples/*.pica binary
+*.sh text eol=lf
+# Preserve the original DNB context, including its trailing whitespace.
+/service/src/main/resources/context/v1/entityfacts.jsonld text eol=lf whitespace=-blank-at-eol

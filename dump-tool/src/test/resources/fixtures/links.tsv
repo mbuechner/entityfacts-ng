@@ -1,0 +1,43 @@
+gndId	relation	url	abbr	collection	institution	icon
+10140798-1	330	http://catalogue.bnf.fr/ark:/12148/cb12206999m	BNF	Bibliothèque nationale de France	Bibliothèque nationale de France	https://www.bnf.fr/themes/custom/bnfsi/favicon.ico
+10140798-1	227	https://de.wikipedia.org/wiki/Deutsche_Nationalbibliothek	dewiki	Wikipedia (Deutsch)	Wikimedia Foundation Inc.	https://de.wikipedia.org/static/favicon/wikipedia.ico
+10140798-1	227	https://en.wikipedia.org/wiki/German_National_Library	enwiki	Wikipedia (English)	Wikimedia Foundation Inc.	https://en.wikipedia.org/static/favicon/wikipedia.ico
+10140798-1	227	https://kalliope-verbund.info/gnd/10140798-1	DE-611	Kalliope Verbundkatalog	Staatsbibliothek zu Berlin - Preußischer Kulturbesitz	https://kalliope-verbund.info/img/favicon.ico
+10140798-1	227	https://www.deutsche-digitale-bibliothek.de/organization/gnd/10140798-1	DDB	Deutsche Digitale Bibliothek	Deutsche Digitale Bibliothek	https://www.deutsche-digitale-bibliothek.de/favicon.ico
+10140798-1	330	http://viaf.org/viaf/208762396	VIAF	Virtual International Authority File (VIAF)	OCLC	http://viaf.org/viaf/images/viaf.ico
+10140798-1	330	http://www.wikidata.org/entity/Q27302	WIKIDATA	Wikidata	Wikimedia Foundation Inc.	https://www.wikidata.org/static/favicon/wikidata.ico
+10140798-1	205	https://commons.wikimedia.org/wiki/Special:FilePath/DNB.svg				
+1161350764	330	http://viaf.org/viaf/4353152988207812790008	VIAF	Virtual International Authority File (VIAF)	OCLC	http://viaf.org/viaf/images/viaf.ico
+1161350764	330	http://www.wikidata.org/entity/Q54805538	WIKIDATA	Wikidata	Wikimedia Foundation Inc.	https://www.wikidata.org/static/favicon/wikidata.ico
+118505556	227	https://kalliope-verbund.info/gnd/118505556	DE-611	Kalliope Verbundkatalog	Staatsbibliothek zu Berlin - Preußischer Kulturbesitz	https://kalliope-verbund.info/img/favicon.ico
+118505556	227	https://www.deutsche-biographie.de/pnd118505556.html#adbcontent	ADB	Allgemeine Deutsche Biographie (ADB)	Historische Kommission bei der Bayerischen Akademie der Wissenschaften und Bayerische Staatsbibliothek	https://www.deutsche-biographie.de/favicon.ico
+118505556	227	https://www.deutsche-biographie.de/pnd118505556.html#ndbcontent	NDB	Neue Deutsche Biographie (NDB)	Historische Kommission bei der Bayerischen Akademie der Wissenschaften und Bayerische Staatsbibliothek	https://www.deutsche-biographie.de/favicon.ico
+118505556	227	https://www.deutsche-digitale-bibliothek.de/person/gnd/118505556	DDB	Deutsche Digitale Bibliothek	Deutsche Digitale Bibliothek	https://www.deutsche-digitale-bibliothek.de/favicon.ico
+118505556	330	http://viaf.org/viaf/37707496	VIAF	Virtual International Authority File (VIAF)	OCLC	http://viaf.org/viaf/images/viaf.ico
+118505556	330	http://www.wikidata.org/entity/Q169509	WIKIDATA	Wikidata	Wikimedia Foundation Inc.	https://www.wikidata.org/static/favicon/wikidata.ico
+118577166	227	http://www.hls-dhs-dss.ch/textes/d/D12092.php	CH_HLS	Historisches Lexikon der Schweiz (HLS)	Historisches Lexikon der Schweiz (HLS)	http://www.hls-dhs-dss.ch/favicon.ico
+118577166	227	https://bmlo.de/Q/GND=118577166	DE-M512	Bayerisches Musiker-Lexikon Online	Bayerisches Musiker-Lexikon Online	http://bmlo.de/x/pic/favicon.gif
+118577166	227	https://data.judaicalink.org/data/gnd/118577166	JudaicaLink	JudaicaLink	Stuttgart Media University	
+118577166	227	https://de.wikipedia.org/wiki/Thomas_Mann	dewiki	Wikipedia (Deutsch)	Wikimedia Foundation Inc.	https://de.wikipedia.org/static/favicon/wikipedia.ico
+118577166	227	https://en.wikipedia.org/wiki/Thomas_Mann	enwiki	Wikipedia (English)	Wikimedia Foundation Inc.	https://en.wikipedia.org/static/favicon/wikipedia.ico
+118577166	227	https://frankfurter-personenlexikon.de/beacon/beacon.php?118577166	FFMPL	Frankfurter Personenlexikon	Frankfurter Bürgerstiftung im Holzhausenschlösschen	
+118577166	227	https://kalliope-verbund.info/gnd/118577166	DE-611	Kalliope Verbundkatalog	Staatsbibliothek zu Berlin - Preußischer Kulturbesitz	https://kalliope-verbund.info/img/favicon.ico
+118577166	227	https://www.archivportal-d.de/person/gnd/118577166	ARCHIV-D	Archivportal-D	Deutsche Digitale Bibliothek	https://www.archivportal-d.de/favicon.ico
+118577166	227	https://www.deutsche-biographie.de/pnd118577166.html#ndbcontent	NDB	Neue Deutsche Biographie (NDB)	Historische Kommission bei der Bayerischen Akademie der Wissenschaften und Bayerische Staatsbibliothek	https://www.deutsche-biographie.de/favicon.ico
+118577166	227	https://www.deutsche-digitale-bibliothek.de/person/gnd/118577166	DDB	Deutsche Digitale Bibliothek	Deutsche Digitale Bibliothek	https://www.deutsche-digitale-bibliothek.de/favicon.ico
+118577166	227	https://www.lagis-hessen.de/pnd/118577166	LAGIS	Hessische Biografie	Hessisches Landesamt für geschichtliche Landeskunde	http://www.lagis-hessen.de/favicon.ico
+118577166	330	http://id.loc.gov/rwo/agents/n78095625	LC	NACO Authority File	Library of Congress	http://www.loc.gov/favicon.ico
+118577166	330	http://viaf.org/viaf/54151065	VIAF	Virtual International Authority File (VIAF)	OCLC	http://viaf.org/viaf/images/viaf.ico
+118577166	330	http://www.wikidata.org/entity/Q37030	WIKIDATA	Wikidata	Wikimedia Foundation Inc.	https://www.wikidata.org/static/favicon/wikidata.ico
+118577166	330	https://isni.org/isni/0000000121333953	ISNI	International Standard Name Identifier (ISNI)	International Standard Name Identifier (ISNI)	http://www.isni.org/sites/default/files/isni_new_favicon.ico
+118577166	205	https://commons.wikimedia.org/wiki/Special:FilePath/Thomas%20Mann%201929.jpg				
+4005728-8	330	http://catalogue.bnf.fr/ark:/12148/cb12252492w	BNF	Bibliothèque nationale de France	Bibliothèque nationale de France	https://www.bnf.fr/themes/custom/bnfsi/favicon.ico
+4005728-8	227	https://de.wikipedia.org/wiki/Berlin	dewiki	Wikipedia (Deutsch)	Wikimedia Foundation Inc.	https://de.wikipedia.org/static/favicon/wikipedia.ico
+4005728-8	227	https://de.wikisource.org/wiki/Berlin	WIKISOURCE	Wikisource	Wikimedia Foundation Inc.	https://wikisource.org/static/favicon/wikisource.ico
+4005728-8	227	https://en.wikipedia.org/wiki/Berlin	enwiki	Wikipedia (English)	Wikimedia Foundation Inc.	https://en.wikipedia.org/static/favicon/wikipedia.ico
+4005728-8	227	https://kalliope-verbund.info/gnd/4005728-8	DE-611	Kalliope Verbundkatalog	Staatsbibliothek zu Berlin - Preußischer Kulturbesitz	https://kalliope-verbund.info/img/favicon.ico
+4005728-8	330	http://id.loc.gov/rwo/agents/n79034972	LC	NACO Authority File	Library of Congress	http://www.loc.gov/favicon.ico
+4005728-8	330	http://viaf.org/viaf/122530980	VIAF	Virtual International Authority File (VIAF)	OCLC	http://viaf.org/viaf/images/viaf.ico
+4005728-8	330	http://www.wikidata.org/entity/Q64	WIKIDATA	Wikidata	Wikimedia Foundation Inc.	https://www.wikidata.org/static/favicon/wikidata.ico
+4005728-8	330	https://isni.org/isni/000000011957271X	ISNI	International Standard Name Identifier (ISNI)	International Standard Name Identifier (ISNI)	http://www.isni.org/sites/default/files/isni_new_favicon.ico
+4005728-8	205	https://commons.wikimedia.org/wiki/Special:FilePath/Cityscape%20Berlin.jpg				

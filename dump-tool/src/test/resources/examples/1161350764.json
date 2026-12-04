@@ -1,0 +1,73 @@
+[
+{
+  "@context" : "https://hub.culturegraph.org/entityfacts/context/v1/entityfacts.jsonld",
+  "@type" : "event",
+  "@id" : "https://d-nb.info/gnd/1161350764",
+  "describedBy" : {
+    "valid" : "2026-01-30T15:38:21Z",
+    "license" : "https://creativecommons.org/publicdomain/zero/1.0/",
+    "@id" : "https://hub.culturegraph.org/entityfacts/1161350764"
+  },
+  "preferredName" : "Deutscher Bibliothekartag (107. : 2018 : Berlin)",
+  "variantName" : [ "Bibliothekartag (107. : 2018 : Berlin)", "107. Deutscher Bibliothekartag" ],
+  "dateOfEvent" : [ "12.06.2018-15.06.2018", "2018" ],
+  "organizerOrHost" : [ {
+    "@id" : "https://d-nb.info/gnd/10014451-2",
+    "preferredName" : "Berufsverband Information Bibliothek"
+  }, {
+    "@id" : "https://d-nb.info/gnd/108169226X",
+    "preferredName" : "VDB -Verein Deutscher Bibliothekarinnen und Bibliothekare"
+  } ],
+  "associatedPlace" : [ {
+    "@id" : "https://d-nb.info/gnd/4005728-8",
+    "preferredName" : "Berlin"
+  } ],
+  "placeOfEvent" : [ {
+    "@id" : "https://d-nb.info/gnd/4005728-8",
+    "preferredName" : "Berlin"
+  } ],
+  "associatedCountry" : [ {
+    "@id" : "https://d-nb.info/standards/vocab/gnd/geographic-area-code#XA-DE-BE",
+    "preferredName" : "Berlin"
+  } ],
+  "isA" : [ {
+    "@id" : "https://d-nb.info/gnd/4130470-6",
+    "preferredName" : "Kongress"
+  } ],
+  "topic" : [ {
+    "@id" : "https://d-nb.info/gnd/4145267-7",
+    "preferredName" : "Bibliothekarverband"
+  } ],
+  "isPartOf" : [ {
+    "@id" : "https://d-nb.info/gnd/1024863-8",
+    "preferredName" : "Deutscher Bibliothekartag"
+  } ],
+  "biographicalOrHistoricalInformation" : "Der 107. Deutsche Bibliothekartag fand unter dem Moto \"offen & vernetzt\" im Tagungshotel Estrel statt",
+  "homepage" : [ "https://bibliothekartag2018.de/" ],
+  "sameAs" : [ {
+    "@id" : "https://d-nb.info/gnd/1161350764/about",
+    "collection" : {
+      "abbr" : "DNB",
+      "name" : "Gemeinsame Normdatei (GND) im Katalog der Deutschen Nationalbibliothek",
+      "publisher" : "Deutsche Nationalbibliothek",
+      "icon" : "https://www.dnb.de/SiteGlobals/Frontend/DNBWeb/Images/favicon.png?__blob=normal&v=4"
+    }
+  }, {
+    "@id" : "http://viaf.org/viaf/4353152988207812790008",
+    "collection" : {
+      "abbr" : "VIAF",
+      "name" : "Virtual International Authority File (VIAF)",
+      "publisher" : "OCLC",
+      "icon" : "http://viaf.org/viaf/images/viaf.ico"
+    }
+  }, {
+    "@id" : "http://www.wikidata.org/entity/Q54805538",
+    "collection" : {
+      "abbr" : "WIKIDATA",
+      "name" : "Wikidata",
+      "publisher" : "Wikimedia Foundation Inc.",
+      "icon" : "https://www.wikidata.org/static/favicon/wikidata.ico"
+    }
+  } ]
+}
+]

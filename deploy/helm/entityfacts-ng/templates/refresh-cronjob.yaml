@@ -1,0 +1,122 @@
+{{- /*
+SPDX-License-Identifier: Apache-2.0
+Project contact: Michael Büchner, Deutsche Digitale Bibliothek (https://github.com/mbuechner)
+Project development assisted by OpenAI Codex (GPT-6).
+*/ -}}
+{{- $name := printf "ef-%s" .Release.Name }}
+{{- if gt (len $name) 52 }}{{ fail "Use a Helm release name of at most 49 characters for the CronJob" }}{{ end }}
+{{- if lt (int .Values.replicaCount) 1 }}{{ fail "replicaCount must be positive" }}{{ end }}
+{{- if not (regexMatch "^[0-9]+$" (toString .Values.refresh.retentionDays)) }}{{ fail "refresh.retentionDays must be a non-negative integer" }}{{ end }}
+{{- $steps := list "download" "jsonld" "sparkey" }}
+{{- $existingSecrets := dict }}
+{{- with lookup "batch/v1" "CronJob" .Release.Namespace $name }}
+  {{- range .spec.jobTemplate.spec.template.spec.volumes }}
+    {{- if and .secret (has .name $steps) }}
+      {{- $_ := set $existingSecrets .name .secret.secretName }}
+    {{- end }}
+  {{- end }}
+{{- end }}
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "entityfacts-ng.labels" . | nindent 4 }}
+spec:
+  schedule: {{ .Values.refresh.schedule | quote }}
+  timeZone: {{ .Values.refresh.timeZone | quote }}
+  suspend: {{ .Values.refresh.suspend }}
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: {{ .Values.refresh.startingDeadlineSeconds }}
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      activeDeadlineSeconds: {{ .Values.refresh.activeDeadlineSeconds }}
+      backoffLimit: 0
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: entityfacts-ng-refresh
+            app.kubernetes.io/instance: {{ .Release.Name | quote }}
+        spec:
+          restartPolicy: Never
+          serviceAccountName: {{ $name }}-refresh
+          securityContext:
+            runAsNonRoot: true
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: refresh
+              image: {{ .Values.refresh.image | default (printf "image-registry.openshift-image-registry.svc:5000/%s/entityfacts-ng-refresh:6.0.0" .Release.Namespace) | quote }}
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              env:
+                - name: RESOURCE_NAME
+                  value: {{ $name | quote }}
+                - name: INITIAL_REPLICAS
+                  value: {{ ternary .Values.autoscaling.minReplicas .Values.replicaCount .Values.autoscaling.enabled | quote }}
+                - name: BUILD_TIMEOUT_SECONDS
+                  value: {{ .Values.refresh.buildTimeoutSeconds | quote }}
+                - name: UPLOAD_TIMEOUT_SECONDS
+                  value: {{ .Values.refresh.uploadTimeoutSeconds | quote }}
+                - name: ROLLOUT_TIMEOUT_SECONDS
+                  value: {{ .Values.refresh.rolloutTimeoutSeconds | quote }}
+                - name: CANDIDATE_TIMEOUT_SECONDS
+                  value: {{ .Values.refresh.candidateTimeoutSeconds | quote }}
+                - name: RETENTION_DAYS
+                  value: {{ .Values.refresh.retentionDays | quote }}
+                - name: JOB_NAME
+                  valueFrom:
+                    fieldRef:
+                      fieldPath: metadata.labels['batch.kubernetes.io/job-name']
+                - name: JOB_UID
+                  valueFrom:
+                    fieldRef:
+                      fieldPath: metadata.labels['batch.kubernetes.io/controller-uid']
+                - name: HOME
+                  value: /tmp
+              resources:
+                {{- toYaml .Values.refresh.resources | nindent 16 }}
+              volumeMounts:
+                - name: work
+                  mountPath: /work
+                - name: data
+                  mountPath: /work/data
+                - name: tmp
+                  mountPath: /tmp
+                - name: cache
+                  mountPath: /work/data/.entityfacts-cache
+                - name: dumps
+                  mountPath: /dumps
+                {{- range $step := $steps }}
+                - name: {{ $step }}
+                  mountPath: /work/jobs/{{ $step }}/.env
+                  subPath: .env
+                  readOnly: true
+                {{- end }}
+          volumes:
+            - name: work
+              emptyDir: {}
+            - name: data
+              emptyDir: {}
+            - name: tmp
+              emptyDir: {}
+            - name: cache
+              persistentVolumeClaim:
+                claimName: {{ $name }}-cache
+            - name: dumps
+              persistentVolumeClaim:
+                claimName: {{ include "entityfacts-ng.dumpClaim" . | quote }}
+            {{- range $step := $steps }}
+            - name: {{ $step }}
+              secret:
+                secretName: {{ coalesce (index $.Values.refresh.secrets $step) (index $existingSecrets $step) (printf "entityfacts-ng-%s" $step) | quote }}
+                items:
+                  - key: .env
+                    path: .env
+                    mode: 0444
+            {{- end }}

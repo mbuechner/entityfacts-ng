@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# Project contact: Michael Büchner, Deutsche Digitale Bibliothek (https://github.com/mbuechner)
+# Project development assisted by OpenAI Codex (GPT-6).
+**
+!service/target/entityfacts-ng-service.jar
+!data/entityfacts.sparkey/records.spi
+!data/entityfacts.sparkey/records.spl
