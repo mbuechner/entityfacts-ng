@@ -89,8 +89,8 @@ spec:
       kind: ImageStreamTag
       name: {{ $tag | quote }}
   resources:
-    {{- $requests := dict "cpu" "500m" "memory" "512Mi" "ephemeral-storage" "2Gi" }}
-    {{- $limits := dict "memory" "2Gi" "ephemeral-storage" "6Gi" }}
+    {{- $requests := dict "cpu" "100m" "memory" "256Mi" "ephemeral-storage" "1Gi" }}
+    {{- $limits := dict "memory" "1536Mi" "ephemeral-storage" "4Gi" }}
     {{- mergeOverwrite (dict "requests" $requests "limits" $limits) ($buildValues.resources | default dict) | toYaml | nindent 4 }}
 ---
   {{- end }}
@@ -129,10 +129,10 @@ spec:
           drop: ["ALL"]
       resources:
         requests:
-          cpu: 50m
-          memory: 64Mi
+          cpu: 10m
+          memory: 32Mi
         limits:
-          memory: 256Mi
+          memory: 128Mi
 {{- end }}
 {{- if or (not .Values.refresh.image) $current }}
 ---

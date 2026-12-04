@@ -14,13 +14,5 @@ refresh:
     download: entityfacts-ng-download
     jsonld: entityfacts-ng-jsonld
     sparkey: entityfacts-ng-sparkey
-autoscaling:
-  enabled: true
-  minReplicas: 2
-  maxReplicas: 8
-  targetCPUUtilizationPercentage: 70
-resources:
-  requests:
-    cpu: 500m
 route:
   enabled: true

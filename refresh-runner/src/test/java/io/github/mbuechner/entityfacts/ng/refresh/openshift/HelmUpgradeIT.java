@@ -92,6 +92,59 @@ class HelmUpgradeIT {
     }
 
     @Test
+    void workloadsFitAProjectWithADefaultCpuLimitOf200m() throws Exception {
+        var command = List.of("helm", "template", "smoke", CHART.toString());
+        var example = new ArrayList<>(command);
+        example.addAll(List.of("--values", CHART.resolve("values-openshift.example.yaml").toString()));
+        for (var profile : List.of(command, example)) {
+            String manifests = runHelm(profile, true);
+            String runner = workload(manifests, "BuildConfig", "dockerfilePath: deploy/runner/Containerfile.source");
+            String binary = workload(manifests, "BuildConfig", "dockerfilePath: Containerfile");
+            String cron = workload(manifests, "CronJob", "name: refresh");
+            String service = workload(manifests, "Deployment", "name: service");
+            String probe = workload(manifests, "Pod", "name: runner-check");
+            for (String document : List.of(runner, binary, cron, service, probe)) {
+                String cpu = quantity(document, "requests", "cpu");
+                assertTrue(cpu.matches("[1-9][0-9]*m"), document);
+                assertTrue(Integer.parseInt(cpu.substring(0, cpu.length() - 1)) <= 200, document);
+                assertEquals("", quantity(document, "limits", "cpu"), document);
+            }
+            assertEquals("8Gi", quantity(cron, "requests", "ephemeral-storage"));
+            assertEquals("12Gi", quantity(cron, "limits", "ephemeral-storage"));
+            assertEquals("12Gi", quantity(binary, "requests", "ephemeral-storage"));
+            assertEquals("20Gi", quantity(binary, "limits", "ephemeral-storage"));
+        }
+
+        var custom = new ArrayList<>(command);
+        custom.addAll(List.of("--set-string", "refresh.runnerBuild.resources.requests.cpu=175m"));
+        String runner = workload(runHelm(custom, true), "BuildConfig", "dockerfilePath: deploy/runner/Containerfile.source");
+        assertEquals("175m", quantity(runner, "requests", "cpu"));
+        assertFalse(quantity(runner, "requests", "memory").isEmpty(), runner);
+        assertFalse(quantity(runner, "limits", "memory").isEmpty(), runner);
+    }
+
+    private static String workload(String manifests, String kind, String field) {
+        return Arrays.stream(manifests.split("(?m)^---$"))
+                .filter(doc -> doc.contains("\nkind: " + kind + "\n") && doc.contains(field + "\n"))
+                .findFirst().orElseThrow(() -> new AssertionError("Missing " + kind + " with " + field));
+    }
+
+    /** Reads one direct child from the rendered requests or limits block. */
+    private static String quantity(String document, String block, String key) {
+        var lines = document.lines().dropWhile(line -> !line.strip().equals(block + ":")).iterator();
+        if (!lines.hasNext()) return "";
+        String header = lines.next();
+        String indent = " ".repeat(header.indexOf(block) + 2);
+        String prefix = indent + key + ": ";
+        while (lines.hasNext()) {
+            String line = lines.next();
+            if (!line.startsWith(indent)) break;
+            if (line.startsWith(prefix)) return line.substring(prefix.length()).replace("\"", "");
+        }
+        return "";
+    }
+
+    @Test
     void retriesReuseAnActiveBuildAndRebuildAfterFailure() throws Exception {
         Map<String, Object> documents = discovery();
         try (var cluster = mockCluster(documents)) {

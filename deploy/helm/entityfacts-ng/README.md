@@ -26,7 +26,7 @@ Wir installieren das Helm-Release `daily` im OpenShift-Projekt `entityfacts-ng`.
    | `entityfacts-ng-sparkey` | [sparkey/.env.example](https://github.com/mbuechner/entityfacts-ng/blob/main/jobs/sparkey/.env.example) | Die Vorlage kann unverändert bleiben. |
 
    Der CronJob mountet den Key als Datei, etwa unter `/work/jobs/jsonld/.env`. Geänderte Werte liest der nächste Job. Wer eigene Secret-Namen verwendet, trägt sie unter `refresh.secrets.download`, `refresh.secrets.jsonld` und `refresh.secrets.sparkey` ein.
-3. **Chart öffnen.** In der Developer-Perspektive unter **+Add → Helm Chart** nach `entityfacts-ng` suchen und **Create** wählen. Fehlt der Eintrag, unter **Helm → Repositories → Create** ein Repository für das Projekt anlegen. Es heißt `entityfacts-ng` und hat die URL `https://mbuechner.github.io/entityfacts-ng/`. Ab OpenShift 4.22 gibt es einen direkten Weg über **Ecosystem → Helm → Helm Releases → Create → Helm chart URL**, etwa mit `https://mbuechner.github.io/entityfacts-ng/entityfacts-ng-0.4.1.tgz`. [Helm in der OpenShift-Konsole](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/building_applications/working-with-helm-charts)
+3. **Chart öffnen.** In der Developer-Perspektive unter **+Add → Helm Chart** nach `entityfacts-ng` suchen und **Create** wählen. Fehlt der Eintrag, unter **Helm → Repositories → Create** ein Repository für das Projekt anlegen. Es heißt `entityfacts-ng` und hat die URL `https://mbuechner.github.io/entityfacts-ng/`. Ab OpenShift 4.22 gibt es einen direkten Weg über **Ecosystem → Helm → Helm Releases → Create → Helm chart URL**, etwa mit `https://mbuechner.github.io/entityfacts-ng/entityfacts-ng-0.4.2.tgz`. [Helm in der OpenShift-Konsole](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/building_applications/working-with-helm-charts)
 4. **Release installieren.** Als **Release Name** `daily` eintragen. In der **YAML View** die Route einschalten und `refresh.image` leer lassen. Damit folgt der CronJob beim nächsten Helm-Upgrade dem neuen Chart. Bei der Installation per Paket-URL führt **Next** zu diesem Editor. Mit **Create** bzw. **Install** abschließen.
 
    ```yaml
@@ -82,13 +82,15 @@ curl -fsS "https://$host/dumps/"
 
 ## Runner im Cluster bauen
 
-Das veröffentlichte Chart enthält den geprüften Git-Commit seines Release-Tags. Bei einer Installation direkt aus dem Quellcode verwendet OpenShift den Tag zur Chart-Version, etwa `v0.4.1` für `version: 0.4.1`. Das Feld `appVersion` bezeichnet die enthaltene Softwareversion. Die BuildConfig `ef-daily-rb` baut mit Maven und Java 25 für die Architektur des Build-Knotens. Runner-Pods brauchen dieselbe Architektur. Der ImageStream `ef-daily` erhält einen Runner-Tag für Quelle und Version. Ist er bereits vorhanden, prüft Helm den Start des Images erneut. [Containerfile für den Runner](../../runner/Containerfile.source) · [Git als Build-Quelle in OpenShift](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/builds_using_buildconfig/creating-build-inputs)
+Das veröffentlichte Chart enthält den geprüften Git-Commit seines Release-Tags. Bei einer Installation direkt aus dem Quellcode verwendet OpenShift den Tag zur Chart-Version, etwa `v0.4.2` für `version: 0.4.2`. Das Feld `appVersion` bezeichnet die enthaltene Softwareversion. Die BuildConfig `ef-daily-rb` baut mit Maven und Java 25 für die Architektur des Build-Knotens. Runner-Pods brauchen dieselbe Architektur. Der ImageStream `ef-daily` erhält einen Runner-Tag für Quelle und Version. Ist er bereits vorhanden, prüft Helm den Start des Images erneut. [Containerfile für den Runner](../../runner/Containerfile.source) · [Git als Build-Quelle in OpenShift](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/builds_using_buildconfig/creating-build-inputs)
 
 **Eigenen Git-Server verwenden.** Unter `refresh.runnerBuild.gitURI` die Clone-URL des Spiegels eintragen. Das Repository muss den Commit des Charts enthalten. Bei einem privaten Repository zusätzlich unter `refresh.runnerBuild.sourceSecret` den Namen eines OpenShift-Clone-Secrets im selben Projekt eintragen. Die drei `.env`-Secrets gehören ausschließlich zum Tageslauf.
 
 **Fertiges Image verwenden.** Wer den Runner zentral im eigenen Haus baut, trägt seine vollständige Image-Adresse unter `refresh.image` ein, vorzugsweise mit `@sha256:…`. Das überspringt den Runner-Build für dieses Release. Mit `image: ""` übernimmt wieder das Chart die Versionswahl.
 
 **Helm meldet ein Timeout.** Unter **Builds → Builds** den Status von `ef-daily-rb` prüfen. Bei `Running` den Build fertiglaufen lassen. Bei `Failed` die Ursache im Build-Log beheben. Sobald der vorherige Helm-Vorgang beendet ist, das Upgrade mit derselben Chart-Version wiederholen. Der Cluster verwendet ein bereits gebautes Image weiter. Per CLI zeigt `oc logs -f bc/ef-daily-rb` den Build. Der Installationsbefehl oben gibt Helm 45 Minuten.
+
+**Build-Pod wegen CPU abgelehnt?** Chart 0.4.1 forderte beim Runner-Build `500m` an. Bei einem Containerlimit von `200m` lehnt OpenShift den Pod einschließlich seiner Init-Container ab. In **Builds → Builds** den betroffenen Build öffnen. Hängt er bei `New` oder `Pending` mit dieser Fehlermeldung, unter **Actions → Cancel Build** abbrechen. Bei `Failed` oder `Error` kann das Upgrade direkt starten. Unter **Helm → Helm Releases → Upgrade** Version **0.4.2** wählen. In der YAML-Ansicht alte Ressourcen-Overrides aus `resources`, `refresh.resources`, `refresh.buildResources` und `refresh.runnerBuild.resources` entfernen, wenn die neuen Standardwerte gelten sollen. Das alte OpenShift-Beispiel aktivierte außerdem den HPA mit zwei Repliken. Für eine Replik `autoscaling.enabled: false` und `replicaCount: 1` verwenden. [Build-Ressourcen in OpenShift](https://docs.redhat.com/en/documentation/openshift_container_platform/4.18/html/builds_using_buildconfig/advanced-build-operations)
 
 ## Was wird freigegeben?
 
@@ -115,16 +117,28 @@ oc create job "ef-rollback-$(date -u +%Y%m%d%H%M%S)" --from=cronjob/ef-daily \
   oc create -f -
 ```
 
-Für ein Upgrade den Installationsbefehl zwischen zwei Tagesläufen erneut ausführen. Er übernimmt Release-ID, Digest und die aktuelle HPA-Replikazahl aus dem Deployment. Bei Versionskonflikt erneut aufrufen. `helm template` ohne Clusterkontakt zeigt den Bootstrap-Stand. Bei aktivem HPA braucht der Cluster CPU-Metriken. `autoscaling` und `resources.requests.cpu` steuern die Skalierung. [Alle Chart-Werte](values.yaml) · [Beispiel mit HPA und eigener Zeitzone](values-openshift.example.yaml)
+Für ein Upgrade den Installationsbefehl zwischen zwei Tagesläufen erneut ausführen. Er übernimmt Release-ID, Digest und die aktuelle HPA-Replikazahl aus dem Deployment. Bei Versionskonflikt erneut aufrufen. `helm template` ohne Clusterkontakt zeigt den Bootstrap-Stand. Bei aktivem HPA braucht der Cluster CPU-Metriken. `autoscaling` und `resources.requests.cpu` steuern die Skalierung. [Alle Chart-Werte](values.yaml) · [OpenShift-Profil mit eigener Zeitzone](values-openshift.example.yaml)
 
 ## Speicher, Fristen und Monitoring
+
+Ab 0.4.2 laufen Standardinstallation und OpenShift-Beispiel nach der ersten Veröffentlichung mit einer Service-Replik. Ein Request reserviert Kapazität für die Planung. Das Limit begrenzt den Verbrauch. Das Chart lässt das CPU-Limit offen, damit die Build-Pods freie CPU nutzen können. Gibt das Projekt wie im Beispiel oben `200m` vor, gilt dieses Limit.
+
+| Workload | CPU-Request | RAM Request / Limit | Temporärer Speicher Request / Limit |
+|---|---:|---:|---:|
+| HTTP-Dienst und kurzlebiger Test des neuen Service-Images | 50m | 256Mi / 512Mi | Projektvorgabe |
+| Maven-Build des Runners | 100m | 256Mi / 1536Mi | 1Gi / 4Gi |
+| Starttest des Runner-Images | 10m | 32Mi / 128Mi | Projektvorgabe |
+| Tagesjob für Export und Index | 100m | 512Mi / 1536Mi | 8Gi / 12Gi |
+| Build des Service-Images mit Index | 100m | 256Mi / 1Gi | 12Gi / 20Gi |
+
+Im lokalen Podman-Test lief der HTTP-Dienst mit dem vollständigen Index bei `200m` CPU und `512Mi` RAM. Nach rund 46 Sekunden war er bereit und lieferte den Testdatensatz. Der gemessene Speicherspitzenwert für Start und Abruf lag bei 241 MiB.
+
+Beim lokalen Vollstand vom 4. Dezember belegten die PICA-Auswahl **1,51 GiB** und der Snappy-Index **5,58 GiB**. Der Runner löscht die PICA-Zwischendatei nach erfolgreichem JSON-LD-Export, bevor er den Index baut. Der gzip-Dump liegt auf dem Dump-PVC. Der Upload streamt die Indexdateien direkt zum Build. Dort benötigen der entpackte Kontext und die Kopie im Image-Layer jeweils Platz. Die Speicherwerte sind Startwerte für diesen Datenbestand. Wachstum, externe Sortierung, unkomprimierte Indizes und der Build-Speicher des Clusters beeinflussen die Spitze. Beim ersten Volllauf den Platzverbrauch beider Pods und die Laufzeit unter dem CPU-Limit prüfen. Während des Service-Builds bleibt der Tagesjob aktiv; zusammen fordern sie 20 GiB temporären Speicher an.
 
 | Ressource | Richtwert und Voraussetzung |
 |---|---|
 | SQLite-PVC | 5 GiB, RWO. Das ganze Verzeichnis inklusive `-wal` und `-shm` sichern. Das Dateisystem muss SQLite-WAL unterstützen. |
 | Dump-PVC | 20 GiB, RWX bei mehreren Nodes. Hardlinks, atomares Rename, Verzeichnis-fsync und nodeübergreifende Dateisperren sind erforderlich. Der Runner braucht Schreibrechte, der Dienst Leserechte über die Volume-Gruppe. |
-| Maven-Build des Runners | 2 GiB angeforderter und 6 GiB maximaler Ephemeralspeicher. Über `refresh.runnerBuild.resources` anpassbar. |
-| Tageslauf und Service-Build | Je Pod 30 GiB angeforderter und 40 GiB maximaler Ephemeralspeicher. Platz für Indexpaar, externe Indexsortierung, Build-Layer, Registry und zusätzliche Rollout-Replikate einplanen. |
 | Zeitbudget | Runner-Build 30 min (`refresh.runnerBuild.timeoutSeconds`). Im Tageslauf gelten 90 min für den Upload, 120 min für den Service-Build, 20 min für den Kandidaten und 30 min für den Rollout. Der gesamte Job hat 22 h. |
 | Aufbewahrung | `refresh.retentionDays` löscht standardmäßig nach 7 Tagen inaktive Archive. `0` schaltet das Aufräumen aus. Die Registry muss Rollback-Digests mindestens ebenso lange halten. Für längere Aufbewahrung Dump sichern und Digest markieren, etwa mit `oc tag ef-daily@sha256:<digest> ef-daily:keep-<release>`. |
 

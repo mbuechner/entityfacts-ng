@@ -53,6 +53,8 @@ class RefreshAcceptanceIT {
         try (var cluster = new LocalCluster(temp, dumps)) {
             var store = new TestStore(dumps, cluster);
             run(store, "fixture-a", 2);
+            assertFalse(Files.exists(temp.resolve("fixture-a/data/gnd-auswahl.pica.gz")));
+            assertTrue(Files.isRegularFile(temp.resolve("fixture-a/data/source.pica")));
             verifyPublication("first", "fixture-a", 1, dumps, cluster);
             run(store, "fixture-b", 0);
             verifyPublication("edited-profile", "fixture-b", 2, dumps, cluster);

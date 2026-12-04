@@ -40,10 +40,12 @@ final class DumpJobs {
                 throw new IOException(step + ": missing .env mount");
             }
         }
-        String pica = work.resolve("data/gnd-auswahl.pica.gz").toString();
-        run(jobs.resolve("download"), jar, "--format", "pica", "--output", pica, "--gzip=true");
-        Counts exported = run(jobs.resolve("jsonld"), jar, "--format", "ndjson", "--input", pica,
+        Path selection = work.resolve("data/gnd-auswahl.pica.gz");
+        run(jobs.resolve("download"), jar, "--format", "pica", "--output", selection.toString(), "--gzip=true");
+        Counts exported = run(jobs.resolve("jsonld"), jar, "--format", "ndjson", "--input", selection.toString(),
                 "--output", dump.toString(), "--gzip=true", "--commons-cache-path", "../../data/.entityfacts-cache/commons.sqlite");
+        // The index reads the finished dump. Release the download's temporary disk space first.
+        Files.delete(selection);
         Counts indexed = run(jobs.resolve("sparkey"), jar, "--format", "sparkey", "--input", dump.toString(),
                 "--output", snapshot.toString());
         if (indexed.read() != exported.written() || indexed.written() != exported.written()) {
