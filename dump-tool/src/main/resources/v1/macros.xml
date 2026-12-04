@@ -381,9 +381,9 @@ Project development assisted by OpenAI Codex (GPT-6).
     </macro>
     
     <macro name="get-location-from-037H">
-		<entity name="location" reset="true" flushWith="037H">
+		<entity name="" reset="true" flushWith="037H">
 			<if>
-                <all reset="true">
+                <all reset="true" flushWith="037H">
                     <data source="037H.A">
                         <substring end="1" />
                         <equals string="d" />
@@ -399,7 +399,7 @@ Project development assisted by OpenAI Codex (GPT-6).
 				<constant value="Feature" />
 			</data>
 	
-			<entity name="geometry" reset="true">
+			<entity name="geometry" reset="true" flushWith="037H">
 				<data name="type" source="037H.d">
 					<constant value="Point" />
 				</data>

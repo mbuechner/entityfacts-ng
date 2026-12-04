@@ -18,7 +18,9 @@ Project development assisted by OpenAI Codex (GPT-6).
             <call-macro name="name-from-065x" label="" field_name="065P" />
     </entity>
     
-    <call-macro name="get-location-from-037H" />
+    <entity name="location[]" flushWith="record">
+        <call-macro name="get-location-from-037H" />
+    </entity>
         
     <call-macro name="get-associated-country-array-from-042B" />
     

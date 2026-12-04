@@ -8,13 +8,13 @@
     "license" : "https://creativecommons.org/publicdomain/zero/1.0/",
     "@id" : "https://hub.culturegraph.org/entityfacts/4005728-8"
   },
-  "location" : {
+  "location" : [ {
     "type" : "Feature",
     "geometry" : {
       "type" : "Point",
       "coordinates" : [ "13.416669", "52.500000" ]
     }
-  },
+  } ],
   "preferredName" : "Berlin",
   "variantName" : [ "Großberlin", "Groß-Berlin", "Haupt-und Residenz-Stadt Berlin", "Reichshauptstadt Berlin", "Berlino", "Berolino", "Stadtgemeinde Berlin", "Hauptstadt Berlin", "Birlīn", "Barlīn", "Berolinon", "Land Berlin", "Coloniae Brandenburgicae", "Berlinum", "Verolino", "Berolinum", "Cölln an der Spree", "Colonia Brandenburgica", "Colonia Marchica", "Cöln an der Spree", "\"Besonderes Gebiet\" Berlin", "Gross-Berlin", "Berlin", "Berlin", "柏林" ],
   "associatedCountry" : [ {

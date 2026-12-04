@@ -23,7 +23,7 @@ Project development assisted by OpenAI Codex (GPT-6).
             </entity>
             
             <!-- Filmportal: PICA-Feld 070A/02 Unterfeld $0 Datensatz-ID des Filmportals abgelegt -->  
-            <entity name="seeAlso" flushWith="070A/02">
+            <entity name="seeAlso" flushWith="070A/02" reset="true">
                 <if>
                     <data source="070A/02.S" name="">
                         <equals string="DE-Wi17FP" />

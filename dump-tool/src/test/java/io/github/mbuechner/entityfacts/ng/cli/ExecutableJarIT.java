@@ -327,17 +327,20 @@ class ExecutableJarIT {
     @Test
     void loadsSplitterFourMappingsAndIncludesFromJarInUnrelatedDirectory() throws Exception {
         List<String> ids = List.of(PERSON, PLACE, ORGANISATION, EVENT);
-        var records = new ArrayList<>(List.of(EXCLUDED));
-        for (String id : ids) {
-            records.add(record(id));
-        }
-        writeInput(records);
+        String dates = "060R $d1875–1955$4datl|060R $a1894$b1955$4datw|"
+                .replace('$', '\u001f').replace('|', '\u001e');
+        writeInput(List.of(EXCLUDED, record(PERSON) + dates, record(PLACE), record(ORGANISATION), record(EVENT)));
         Result result = run("--offline", "--language", "en", "--batch-size", "2", "--output", "-");
         assertEquals(0, result.exit(), result.errors());
         var objects = Files.readAllLines(result.stdout()).stream().map(JSON::readTree).toList();
         assertEquals(List.of("person", "place", "organisation", "event"),
                 objects.stream().map(node -> node.required("@type").asString()).toList());
         assertTrue(objects.getFirst().required("dateOfBirth").asString().contains("June"));
+        assertEquals(JSON.readTree("[\"1875–1955\"]"), objects.getFirst().required("dateOfBirthAndDeath"));
+        assertEquals(JSON.readTree("[\"1894–1955\"]"), objects.getFirst().required("periodOfActivity"));
+        assertEquals(JSON.readTree("""
+                [{"type":"Feature","geometry":{"type":"Point","coordinates":["13.416669","52.500000"]}}]
+                """), objects.get(1).required("location"));
         for (int i = 0; i < ids.size(); i++) {
             var actual = objects.get(i);
             assertEquals("https://d-nb.info/gnd/" + ids.get(i), actual.required("@id").asString());

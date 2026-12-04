@@ -202,15 +202,18 @@ Project development assisted by OpenAI Codex (GPT-6).
 	
 	    </choose>  
 
-	    <combine name="dateOfBirthAndDeath" reset="true" sameEntity="true" value="${birthDeathDate}">
+    <entity name="dateOfBirthAndDeath[]" flushWith="record">
+	    <combine name="" reset="true" sameEntity="true" value="${birthDeathDate}">
 	        <data name="birthDeathDate" source="060R.d" />
 	        <data source="060R.4">
 	            <equals string="datl" />
 	        </data>
 	    </combine>
+    </entity>
 
 	    <!-- periodOfActivity -->
-	    <combine name="periodOfActivity" reset="true" sameEntity="true" value="${activity}">
+    <entity name="periodOfActivity[]" flushWith="record">
+	    <combine name="" reset="true" sameEntity="true" value="${activity}">
 	        <choose flushWith="060R" name="activity">
 	            <combine flushWith="060R" name="period" reset="true" sameEntity="true" value="${date_a}${date_b}">
 	                <choose flushWith="060R" name="date_a">
@@ -258,6 +261,7 @@ Project development assisted by OpenAI Codex (GPT-6).
 	            </whitelist>
 	        </data>
 	    </combine>
+    </entity>
         
         <call-macro name="unformatted-date-array-from-060R" label="associatedDate[]" filter="rela"/>
 	    
