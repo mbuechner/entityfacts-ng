@@ -4,13 +4,13 @@
 name: Publish Helm chart
 
 on:
-  push:
-    tags:
-      - 'chart-v*'
+  workflow_run:
+    workflows: ['Verify software release']
+    types: [completed]
   workflow_dispatch:
     inputs:
       chart_tag:
-        description: 'Existing chart release tag (for example chart-v0.4.1)'
+        description: 'Existing verified release tag (for example v0.4.1)'
         type: string
         required: true
 
@@ -22,21 +22,52 @@ concurrency:
 
 jobs:
   package:
-    if: ${{ !github.event.deleted }}
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-24.04
     permissions:
+      actions: read
       contents: write
     env:
-      CHART_TAG: ${{ inputs.chart_tag || github.ref_name }}
+      CHART_TAG: ${{ inputs.chart_tag || github.event.workflow_run.head_branch }}
     steps:
-      - name: Validate release tag
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check out the verified release
+        env:
+          BUILT_SHA: ${{ github.event.workflow_run.head_sha }}
+          GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
-          if [[ "$CHART_TAG" != chart-v?* ]] || ! git check-ref-format "refs/tags/$CHART_TAG"; then
-            echo 'Expected a chart release tag such as chart-v0.4.1.' >&2
+          set -euo pipefail
+          number='(0|[1-9][0-9]*)'
+          if ! [[ "$CHART_TAG" =~ ^v${number}\.${number}\.${number}$ ]]; then
+            echo 'Expected a release tag such as v0.4.1.' >&2
             exit 1
           fi
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+          if ! git fetch --no-tags --depth=1 origin "refs/tags/$CHART_TAG"; then
+            echo "Cannot fetch release tag $CHART_TAG from origin. Check that the tag was pushed." >&2
+            exit 1
+          fi
+          revision=$(git rev-parse --verify 'FETCH_HEAD^{commit}')
+          if [[ "$GITHUB_EVENT_NAME" == workflow_run ]]; then
+            if [[ "$revision" != "$BUILT_SHA" ]]; then
+              echo "Tag $CHART_TAG no longer points to the verified commit $BUILT_SHA." >&2
+              exit 1
+            fi
+          elif [[ "$CHART_TAG" != v0.4.0 ]]; then
+            # A manual replay needs the same successful tag build as an automatic release.
+            runs=$(gh api --paginate --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/verify-software.yml/runs" \
+              -f event=push -f status=success -f head_sha="$revision" -F per_page=100 \
+              --jq '.workflow_runs[].head_branch')
+            if ! grep -Fxq -- "$CHART_TAG" <<< "$runs"; then
+              echo "No successful software build for $CHART_TAG at $revision." >&2
+              exit 1
+            fi
+          fi
+          git worktree add --detach "$RUNNER_TEMP/chart-source" "$revision"
       - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
         with:
           version: v4.3.2
@@ -45,13 +76,6 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # A manual replay uses the current workflow's release checks for the selected chart.
-          source_tree="$GITHUB_WORKSPACE"
-          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
-            git fetch --no-tags --depth=1 origin "refs/tags/$CHART_TAG"
-            source_tree="$RUNNER_TEMP/chart-source"
-            git worktree add --detach "$source_tree" FETCH_HEAD
-          fi
           store="$RUNNER_TEMP/chart-store"
           previous=$(git ls-remote --heads origin refs/heads/gh-pages)
           if [[ -n "$previous" ]]; then
@@ -61,7 +85,7 @@ jobs:
             git worktree add --orphan -b gh-pages "$store"
           fi
 
-          bash .github/package-chart.sh "$source_tree/deploy/helm/entityfacts-ng" "$CHART_TAG" "$store"
+          bash .github/package-chart.sh "$RUNNER_TEMP/chart-source/deploy/helm/entityfacts-ng" "$CHART_TAG" "$store"
           git -C "$store" add -- '*.tgz' index.yaml
           if ! git -C "$store" diff --cached --quiet; then
             git -C "$store" -c user.name='github-actions[bot]' -c 'user.email=' \

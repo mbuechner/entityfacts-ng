@@ -52,7 +52,7 @@ class HelmUpgradeIT {
         String checkout = runHelm(command, true);
         assertTrue(checkout.contains("deploy/runner/Containerfile.source"));
         assertTrue(checkout.contains("https://git.example.org/catalog.git"));
-        assertTrue(checkout.contains("v7.0.0"));
+        assertTrue(checkout.contains("ref: \"v1.0.0\""));
 
         String first = "a".repeat(40);
         String second = "b".repeat(40);
@@ -63,11 +63,11 @@ class HelmUpgradeIT {
         assertTrue(originalImage.startsWith("image-registry.openshift-image-registry.svc:5000/catalog/ef-smoke:"));
         assertTrue(install.contains(first));
 
-        // A chart-only update reuses the built runner. A different software commit selects a new image.
+        // A new release commit needs its own runner even when the software version stays the same.
         command.add("--is-upgrade");
         Files.writeString(metadata, source.replace("1.0.0", "1.0.1") + pin + first + "\n");
         assertEquals(originalImage, cronJobImage(runHelm(command, true)));
-        Files.writeString(metadata, source.replace("1.0.0", "1.0.1").replace("7.0.0", "7.0.1") + pin + second + "\n");
+        Files.writeString(metadata, source.replace("1.0.0", "1.0.1") + pin + second + "\n");
         String upgrade = runHelm(command, true);
         assertTrue(upgrade.contains(second));
         assertFalse(upgrade.contains(first));

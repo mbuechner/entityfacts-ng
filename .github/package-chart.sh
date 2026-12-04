@@ -5,13 +5,13 @@
 set -euo pipefail
 
 chart=${1:?expected chart directory}
-tag=${2:?expected chart-v<version> tag}
+tag=${2:?expected v<version> tag}
 store=${3:?expected Helm repository directory}
 
 scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT
 version=$(yq -er '.version' "$chart/Chart.yaml")
-if [[ "$tag" != "chart-v$version" ]] || ! git check-ref-format "refs/tags/$tag"; then
+if [[ "$tag" != "v$version" ]] || ! git check-ref-format "refs/tags/$tag"; then
   echo "Tag $tag does not match chart version $version." >&2
   exit 1
 fi
@@ -20,10 +20,10 @@ app_version=$(yq -r '.appVersion // ""' "$chart/Chart.yaml")
 staged="$scratch/entityfacts-ng"
 cp -R -- "$chart" "$staged"
 
-if [[ -z "$app_version" ]]; then
+if [[ "$tag" == v0.4.0 ]]; then
   # 0.4.0 predates source-built runners. Only replay an identical, already published archive.
-  if [[ "$tag" != chart-v0.4.0 || ! -f "$store/$archive" ]]; then
-    echo "A new chart release requires appVersion and a pinned source revision." >&2
+  if [[ -n "$app_version" || ! -f "$store/$archive" ]]; then
+    echo "Release v0.4.0 requires its original chart and published archive." >&2
     exit 1
   fi
 else
@@ -32,10 +32,10 @@ else
     exit 1
   fi
   source_uri=$(yq -er '.sources[0]' "$chart/Chart.yaml")
-  git -C "$chart" fetch --no-tags --depth=1 -- "$source_uri" "refs/tags/v$app_version"
-  revision=$(git -C "$chart" rev-parse --verify 'FETCH_HEAD^{commit}')
+  # The workflow supplies the checkout of the exact release commit that passed the build.
+  revision=$(git -C "$chart" rev-parse --verify 'HEAD^{commit}')
   if ! git -C "$chart" cat-file -e "$revision:deploy/runner/Containerfile.source"; then
-    echo "Software tag v$app_version does not contain deploy/runner/Containerfile.source." >&2
+    echo "Release $tag does not contain deploy/runner/Containerfile.source." >&2
     exit 1
   fi
   REVISION="$revision" yq -i '.annotations."mbuechner.github.io/source-revision" = strenv(REVISION)' "$staged/Chart.yaml"
@@ -79,6 +79,13 @@ if [[ -f "$store/$archive" ]]; then
   fi
 else
   cp -- "$package" "$store/$archive"
-  # Relative archive URLs also work when the Helm repository is mirrored.
+fi
+
+# Repair an interrupted publication, but preserve an already indexed archive and its timestamps.
+digest=$(sha256sum < "$store/$archive" | cut -d' ' -f1)
+if [[ ! -f "$store/index.yaml" ]] || [[ $(VERSION="$version" ARCHIVE="$archive" yq -r '
+  .entries."entityfacts-ng"[] | select(.version == strenv(VERSION) and
+    (.urls[0] == strenv(ARCHIVE) or (.version == "0.4.0" and
+      .urls[0] == "https://mbuechner.github.io/entityfacts-ng/entityfacts-ng-0.4.0.tgz"))) | .digest' "$store/index.yaml") != "$digest" ]]; then
   helm repo index "$store"
 fi

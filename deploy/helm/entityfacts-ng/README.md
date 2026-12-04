@@ -9,7 +9,7 @@ Wir installieren das Helm-Release `daily` im OpenShift-Projekt `entityfacts-ng`.
 
 | Was baut OpenShift? | Wann? | Aus welchen Zutaten? |
 |---|---|---|
-| Runner-Image | Beim Installieren und beim Wechsel der Softwareversion | Die Git-BuildConfig holt den Quellstand des Charts. Maven baut Exporter, Runner und Service. Das Image landet im ImageStream des Projekts. |
+| Runner-Image | Beim Installieren und beim Wechsel des Quellstands | Die Git-BuildConfig holt den im Chart angegebenen Commit. Maven baut Exporter, Runner und Service. Das Image landet im ImageStream des Projekts. |
 | Service-Image | Bei jedem Tageslauf | Der Runner übergibt das Service-JAR und den frischen Sparkey-Index an die Binary-BuildConfig `ef-daily` und testet den Kandidaten. |
 
 **Für die Installation genügt die Webkonsole.** OpenShift braucht Builds mit Docker-Strategie und seine integrierte Registry. Der Build braucht Zugriff auf Git, die Maven-Artefakte und die Basis-Images. Der Runner braucht Zugriff auf die Datenquellen, die Cluster-API und Port 8080 des Kandidaten. Neue PVCs erhalten **5 GiB für SQLite** und **20 GiB für die Dumps**.
@@ -82,7 +82,7 @@ curl -fsS "https://$host/dumps/"
 
 ## Runner im Cluster bauen
 
-Das veröffentlichte Chart enthält den Git-Commit der Softwareversion. Bei einer Installation direkt aus dem Quellcode verwendet OpenShift den zu `appVersion` passenden Tag, etwa `v6.0.0`. Die BuildConfig `ef-daily-rb` baut mit Maven und Java 25 für die Architektur des Build-Knotens. Runner-Pods brauchen dieselbe Architektur. Der ImageStream `ef-daily` erhält einen Runner-Tag für Quelle und Version. Ist er bereits vorhanden, prüft Helm den Start des Images erneut. [Containerfile für den Runner](../../runner/Containerfile.source) · [Git als Build-Quelle in OpenShift](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/builds_using_buildconfig/creating-build-inputs)
+Das veröffentlichte Chart enthält den geprüften Git-Commit seines Release-Tags. Bei einer Installation direkt aus dem Quellcode verwendet OpenShift den Tag zur Chart-Version, etwa `v0.4.1` für `version: 0.4.1`. Das Feld `appVersion` bezeichnet die enthaltene Softwareversion. Die BuildConfig `ef-daily-rb` baut mit Maven und Java 25 für die Architektur des Build-Knotens. Runner-Pods brauchen dieselbe Architektur. Der ImageStream `ef-daily` erhält einen Runner-Tag für Quelle und Version. Ist er bereits vorhanden, prüft Helm den Start des Images erneut. [Containerfile für den Runner](../../runner/Containerfile.source) · [Git als Build-Quelle in OpenShift](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/builds_using_buildconfig/creating-build-inputs)
 
 **Eigenen Git-Server verwenden.** Unter `refresh.runnerBuild.gitURI` die Clone-URL des Spiegels eintragen. Das Repository muss den Commit des Charts enthalten. Bei einem privaten Repository zusätzlich unter `refresh.runnerBuild.sourceSecret` den Namen eines OpenShift-Clone-Secrets im selben Projekt eintragen. Die drei `.env`-Secrets gehören ausschließlich zum Tageslauf.
 
@@ -159,4 +159,4 @@ Die Dateisperre auf `/dumps/.refresh.lock` schützt auch vor gleichzeitigen manu
 
 ## Ein Chart veröffentlichen
 
-Im GitHub-Repository unter **Settings → Pages → Source** einmal **GitHub Actions** wählen. Unter **Settings → Environments → github-pages** das Tag-Muster `chart-v*` erlauben, falls das Environment die zulässigen Branches und Tags einschränkt. Erst den Software-Tag, dann das Chart mit passender `appVersion` und neuer Chart-Version veröffentlichen. Der Workflow bewahrt die geprüften Archive und den Index auf `gh-pages` auf. Dasselbe Chart-Archiv lässt sich aus einem internen Helm-Repository installieren. [Release-Schritte](https://github.com/mbuechner/entityfacts-ng#software-und-chart-veröffentlichen) · [Manueller Start](https://github.com/mbuechner/entityfacts-ng#helm-release-manuell-starten)
+Im GitHub-Repository unter **Settings → Pages → Source** einmal **GitHub Actions** wählen. Für das Environment `github-pages` genügt die Freigabe des Branches `main`. Ein Tag wie `v0.4.1` startet den Software-Build. Nach erfolgreicher Prüfung veröffentlicht der Pages-Workflow auf `main` das Chart vom selben Commit. Archive und Index liegen auf `gh-pages` und lassen sich in ein internes Helm-Repository spiegeln. [Release-Schritte](https://github.com/mbuechner/entityfacts-ng#software-und-chart-veröffentlichen) · [Manueller Start](https://github.com/mbuechner/entityfacts-ng#helm-release-manuell-starten)

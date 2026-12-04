@@ -28,7 +28,7 @@ app.kubernetes.io/instance: {{ .Release.Name | quote }}
 {{- end -}}
 
 {{- define "entityfacts-ng.runnerRevision" -}}
-{{- default (printf "v%s" .Chart.AppVersion) (index (.Chart.Annotations | default dict) "mbuechner.github.io/source-revision") -}}
+{{- default (printf "v%s" .Chart.Version) (index (.Chart.Annotations | default dict) "mbuechner.github.io/source-revision") -}}
 {{- end -}}
 
 {{- define "entityfacts-ng.runnerTag" -}}
