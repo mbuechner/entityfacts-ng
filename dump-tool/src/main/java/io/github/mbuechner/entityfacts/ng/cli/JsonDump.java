@@ -85,6 +85,11 @@ public final class JsonDump {
     }
 
     private static void run(DumpOptions options, DumpProgress progress) throws Exception {
+        Path input = options.input();
+        if (input != null && Files.notExists(input)) {
+            throw new IOException("Input file does not exist (INPUT from " + options.settings().origin("INPUT")
+                    + "): " + input.toAbsolutePath() + ". Check this setting or pass --input.");
+        }
         if (options.output() == null) {
             var stdout = new StandardOutput();
             writeTo(stdout, options, progress);

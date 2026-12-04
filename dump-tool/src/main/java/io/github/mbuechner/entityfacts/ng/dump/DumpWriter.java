@@ -31,6 +31,7 @@ import org.metafacture.metamorph.MetamorphException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import tools.jackson.core.JacksonException;
+import tools.jackson.core.exc.StreamWriteException;
 
 /**
  * Selects PICA records in input order and writes the requested serialization. Raw exports are
@@ -395,7 +396,10 @@ public final class DumpWriter {
             try {
                 json = transformer.transform(record, additions.getOrDefault(record.gndId(), receiver -> {}));
             } catch (JacksonException | MetamorphException e) {
-                throw new IOException("JSON-LD for GND ID " + record.gndId() + ": " + e.getMessage(), e);
+                String detail = e instanceof StreamWriteException write && write.processor() != null
+                        ? write.getOriginalMessage() + " at JSON Pointer " + write.processor().streamWriteContext().pathAsPointer()
+                        : e.getMessage();
+                throw new IOException("JSON-LD for GND ID " + record.gndId() + ": " + detail, e);
             }
             checkInterrupted();
             sink.put(record.gndId(), json);

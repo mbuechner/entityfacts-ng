@@ -73,6 +73,27 @@ class ExecutableJarIT {
     }
 
     @Test
+    void reportsTheMissingInputFromTheEnvironmentAndReadsTheProfileWhenItIsCleared() throws Exception {
+        writeInput(List.of(record(PLACE)));
+        Files.writeString(directory.resolve(".env"), """
+                INPUT=input.pica
+                OUTPUT=-
+                OFFLINE=true
+                """);
+
+        var failed = run(Map.of("INPUT", "missing.pica"));
+        assertNotEquals(0, failed.exit());
+        String missingPath = directory.resolve("missing.pica").toAbsolutePath().normalize().toString();
+        assertTrue(failed.errors().lines().anyMatch(line ->
+                line.contains("INPUT from environment") && line.contains(missingPath)), failed.errors());
+
+        var recovered = run(Map.of());
+        assertEquals(0, recovered.exit(), recovered.errors());
+        assertEquals("https://d-nb.info/gnd/" + PLACE,
+                JSON.readTree(Files.readAllBytes(recovered.stdout())).required("@id").asString());
+    }
+
+    @Test
     void indexesCustomDocumentUrlsOfActiveRecordsInAnIndependentJob() throws Exception {
         String base = "https://records.example:8443/catalog/facts";
         String withoutEntityUri = "\u001e002@ \u001f0Tp\u001e003@ \u001f0123\u001e007K \u001fagnd\u001f0123\u001e";
@@ -253,8 +274,12 @@ class ExecutableJarIT {
         Files.writeString(rules.resolve("v1/tp2json.xml"), """
                 <metamorph version="1" entityMarker="." xmlns="http://www.culturegraph.org/metamorph">
                   <rules>
-                    <data source="007K.0" name="relationship"><constant value="Rolle-A"/></data>
-                    <data source="007K.0" name="relationship"><constant value="Rolle-B"/></data>
+                    <entity name="relatedPerson[]" flushWith="record">
+                      <entity name="" flushWith="007K">
+                        <data source="007K.0" name="relationship"><constant value="Rolle-A"/></data>
+                        <data source="007K.0" name="relationship"><constant value="Rolle-B"/></data>
+                      </entity>
+                    </entity>
                   </rules>
                 </metamorph>
                 """);
@@ -267,7 +292,7 @@ class ExecutableJarIT {
         var strict = launch(config, launcher);
         assertNotEquals(0, strict.exit());
         assertTrue(strict.errors().contains(PERSON), strict.errors());
-        assertTrue(strict.errors().contains("relationship"), strict.errors());
+        assertTrue(strict.errors().contains("at JSON Pointer /relatedPerson/0/relationship"), strict.errors());
         assertEquals("previous output", Files.readString(target));
 
         Files.writeString(directory.resolve(".env"), "STRICT_JSON_VALIDATION=true\n");

@@ -65,6 +65,16 @@ foreach ($job in 'download', 'jsonld', 'sparkey') {
 
 Der Exporter liest `.env` aus dem Arbeitsverzeichnis und löst dort auch relative Pfade auf. PICA- und NDJSON-Dateien werden nach Erfolg atomar ersetzt. Sparkey verlangt für jeden Lauf ein **neues** Zielverzeichnis in einem vorhandenen Elternverzeichnis. Beim Wiederholen z. B. aus `jobs/sparkey` den Parameter `--output ../../data/zweiter-stand.sparkey` übergeben.
 
+**Der Job sucht den Dump im falschen Verzeichnis?** Beim Start aus `jobs/jsonld` sollte im Log `INPUT=../../data/gnd-auswahl.pica.gz (.env)` stehen. Bei `INPUT=gnd-auswahl.pica.gz (environment)` kommt der Dateiname aus dem Terminal. Ein geerbtes `INPUT` kann auch die CATMIR-Quelle des Downloads oder den NDJSON-Pfad des Indexers überschreiben.
+
+| Terminal | `INPUT` für die aktuelle Sitzung entfernen |
+|---|---|
+| Windows-Eingabeaufforderung (`cmd.exe`) | `set "INPUT="` |
+| PowerShell | `Remove-Item Env:INPUT -ErrorAction SilentlyContinue` |
+| Bash | `unset INPUT` |
+
+Danach denselben JAR-Befehl erneut starten. Soll die Variable für andere Programme gesetzt bleiben, verwende aus `jobs/jsonld` für diesen einen Lauf `java -jar ../../dump-tool/target/entityfacts-ng-dump-tool.jar --input ../../data/gnd-auswahl.pica.gz`.
+
 ## Die Schalter, die zählen
 
 | Einstellung | Verhalten |
