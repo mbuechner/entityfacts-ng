@@ -10,7 +10,7 @@ Project development assisted by OpenAI Codex (GPT-6).
     <parent>
         <groupId>io.github.mbuechner.entityfacts.ng</groupId>
         <artifactId>entityfacts-ng</artifactId>
-        <version>6.0.1</version>
+        <version>6.0.2</version>
     </parent>
     <artifactId>entityfacts-ng-refresh</artifactId>
     <name>entityfacts-ng OpenShift Refresh</name>

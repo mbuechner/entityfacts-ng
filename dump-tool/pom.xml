@@ -10,7 +10,7 @@ Project development assisted by OpenAI Codex (GPT-6).
     <modelVersion>4.0.0</modelVersion>
     <groupId>io.github.mbuechner.entityfacts.ng</groupId>
     <artifactId>entityfacts-ng-dump-tool</artifactId>
-    <version>6.0.1</version>
+    <version>6.0.2</version>
     <name>entityfacts-ng Dump Tool</name>
 
     <url>https://github.com/mbuechner/entityfacts-ng</url>
