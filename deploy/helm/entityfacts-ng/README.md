@@ -26,7 +26,7 @@ Wir installieren das Helm-Release `daily` im OpenShift-Projekt `entityfacts-ng`.
    | `entityfacts-ng-sparkey` | [sparkey/.env.example](https://github.com/mbuechner/entityfacts-ng/blob/main/jobs/sparkey/.env.example) | Die Vorlage kann unverändert bleiben. |
 
    Der CronJob mountet den Key als Datei, etwa unter `/work/jobs/jsonld/.env`. Geänderte Werte liest der nächste Job. Wer eigene Secret-Namen verwendet, trägt sie unter `refresh.secrets.download`, `refresh.secrets.jsonld` und `refresh.secrets.sparkey` ein.
-3. **Chart öffnen.** In der Developer-Perspektive unter **+Add → Helm Chart** nach `entityfacts-ng` suchen und **Create** wählen. Fehlt der Eintrag, unter **Helm → Repositories → Create** ein Repository für das Projekt anlegen. Es heißt `entityfacts-ng` und hat die URL `https://mbuechner.github.io/entityfacts-ng/`. Ab OpenShift 4.22 gibt es einen direkten Weg über **Ecosystem → Helm → Helm Releases → Create → Helm chart URL**, etwa mit `https://mbuechner.github.io/entityfacts-ng/entityfacts-ng-0.4.3.tgz`. [Helm in der OpenShift-Konsole](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/building_applications/working-with-helm-charts)
+3. **Chart öffnen.** In der Developer-Perspektive unter **+Add → Helm Chart** nach `entityfacts-ng` suchen und **Create** wählen. Fehlt der Eintrag, unter **Helm → Repositories → Create** ein Repository für das Projekt anlegen. Es heißt `entityfacts-ng` und hat die URL `https://mbuechner.github.io/entityfacts-ng/`. Ab OpenShift 4.22 gibt es einen direkten Weg über **Ecosystem → Helm → Helm Releases → Create → Helm chart URL**, etwa mit `https://mbuechner.github.io/entityfacts-ng/entityfacts-ng-0.4.4.tgz`. [Helm in der OpenShift-Konsole](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/building_applications/working-with-helm-charts)
 4. **Release installieren.** Als **Release Name** `daily` eintragen. In der **YAML View** die Route einschalten und `refresh.image` leer lassen. Damit folgt der CronJob beim nächsten Helm-Upgrade dem neuen Chart. Bei der Installation per Paket-URL führt **Next** zu diesem Editor. Mit **Create** bzw. **Install** abschließen.
 
    ```yaml
@@ -82,7 +82,7 @@ curl -fsS "https://$host/dumps/"
 
 ## Runner im Cluster bauen
 
-Das veröffentlichte Chart enthält den geprüften Git-Commit seines Release-Tags. Bei einer Installation direkt aus dem Quellcode verwendet OpenShift den Tag zur Chart-Version, etwa `v0.4.3` für `version: 0.4.3`. Das Feld `appVersion` bezeichnet die enthaltene Softwareversion. Die BuildConfig `ef-daily-rb` baut mit Maven und Java 25 für die Architektur des Build-Knotens. Runner-Pods brauchen dieselbe Architektur. Der ImageStream `ef-daily` erhält einen Runner-Tag für Quelle und Version. Ist er bereits vorhanden, prüft Helm den Start des Images erneut. [Containerfile für den Runner](../../runner/Containerfile.source) · [Git als Build-Quelle in OpenShift](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/builds_using_buildconfig/creating-build-inputs)
+Das veröffentlichte Chart enthält den geprüften Git-Commit seines Release-Tags. Bei einer Installation direkt aus dem Quellcode verwendet OpenShift den Tag zur Chart-Version, etwa `v0.4.4` für `version: 0.4.4`. Das Feld `appVersion` bezeichnet die enthaltene Softwareversion. Die BuildConfig `ef-daily-rb` baut mit Maven und Java 25 für die Architektur des Build-Knotens. Runner-Pods brauchen dieselbe Architektur. Der ImageStream `ef-daily` erhält einen Runner-Tag für Quelle und Version. Ist er bereits vorhanden, prüft Helm den Start des Images erneut. [Containerfile für den Runner](../../runner/Containerfile.source) · [Git als Build-Quelle in OpenShift](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/builds_using_buildconfig/creating-build-inputs)
 
 **Eigenen Git-Server verwenden.** Unter `refresh.runnerBuild.gitURI` die Clone-URL des Spiegels eintragen. Das Repository muss den Commit des Charts enthalten. Bei einem privaten Repository zusätzlich unter `refresh.runnerBuild.sourceSecret` den Namen eines OpenShift-Clone-Secrets im selben Projekt eintragen. Die drei `.env`-Secrets gehören ausschließlich zum Tageslauf.
 
@@ -90,7 +90,7 @@ Das veröffentlichte Chart enthält den geprüften Git-Commit seines Release-Tag
 
 **Helm meldet ein Timeout.** Unter **Builds → Builds** den Status von `ef-daily-rb` prüfen. Bei `Running` den Build fertiglaufen lassen. Bei `Failed` die Ursache im Build-Log beheben. Sobald der vorherige Helm-Vorgang beendet ist, das Upgrade mit derselben Chart-Version wiederholen. Der Cluster verwendet ein bereits gebautes Image weiter. Per CLI zeigt `oc logs -f bc/ef-daily-rb` den Build. Der Installationsbefehl oben gibt Helm 45 Minuten.
 
-**Build-Pod wegen CPU abgelehnt?** Chart 0.4.1 forderte beim Runner-Build `500m` an. Bei einem Containerlimit von `200m` lehnt OpenShift den Pod einschließlich seiner Init-Container ab. In **Builds → Builds** den betroffenen Build öffnen. Hängt er bei `New` oder `Pending` mit dieser Fehlermeldung, unter **Actions → Cancel Build** abbrechen. Bei `Failed` oder `Error` kann das Upgrade direkt starten. Unter **Helm → Helm Releases → Upgrade** Version **0.4.3** wählen. In der YAML-Ansicht alte Ressourcen-Overrides aus `resources`, `refresh.resources`, `refresh.buildResources` und `refresh.runnerBuild.resources` entfernen, wenn die neuen Standardwerte gelten sollen. Das alte OpenShift-Beispiel aktivierte außerdem den HPA mit zwei Repliken. Für eine Replik `autoscaling.enabled: false` und `replicaCount: 1` verwenden. [Build-Ressourcen in OpenShift](https://docs.redhat.com/en/documentation/openshift_container_platform/4.18/html/builds_using_buildconfig/advanced-build-operations)
+**Build-Pod wegen CPU abgelehnt?** Chart 0.4.1 forderte beim Runner-Build `500m` an. Bei einem Containerlimit von `200m` lehnt OpenShift den Pod einschließlich seiner Init-Container ab. In **Builds → Builds** den betroffenen Build öffnen. Hängt er bei `New` oder `Pending` mit dieser Fehlermeldung, unter **Actions → Cancel Build** abbrechen. Bei `Failed` oder `Error` kann das Upgrade direkt starten. Unter **Helm → Helm Releases → Upgrade** Version **0.4.4** wählen. In der YAML-Ansicht alte Ressourcen-Overrides aus `resources`, `refresh.resources`, `refresh.buildResources` und `refresh.runnerBuild.resources` entfernen, wenn die neuen Standardwerte gelten sollen. Das alte OpenShift-Beispiel aktivierte außerdem den HPA mit zwei Repliken. Für eine Replik `autoscaling.enabled: false` und `replicaCount: 1` verwenden. [Build-Ressourcen in OpenShift](https://docs.redhat.com/en/documentation/openshift_container_platform/4.18/html/builds_using_buildconfig/advanced-build-operations)
 
 ## Was wird freigegeben?
 
@@ -99,13 +99,13 @@ Das veröffentlichte Chart enthält den geprüften Git-Commit seines Release-Tag
 3. Der Runner liest die letzte Dump-Zeile und startet den Kandidaten per Digest außerhalb des Service-Selektors. Der HTTP-Test verlangt Status 200, `application/ld+json`, identische Bytes und den erwarteten ETag.
 4. Vor dem Deployment-Patch hält `pending.json` den alten und neuen Stand fest. Sobald alle neuen Replikate bereit und verfügbar sind, ersetzt der Runner den öffentlichen Dump atomar durch einen Hardlink auf das Archiv. `published.json` und `releases/<release>/release.json` enthalten Release-ID und Image-Digest.
 
-Build- und Kandidatenfehler lassen den letzten freigegebenen Stand aktiv. Bei überschrittenem Rollout-Limit rollt der Runner zurück. Beim ersten Lauf führt der Rückweg zu null Repliken. Ein Abbruch zwischen Rollout und Dateiaustausch hinterlässt das Journal. Der nächste Job schließt die offene Veröffentlichung zuerst ab.
+Build- und Kandidatenfehler lassen den letzten freigegebenen Stand aktiv. Meldet das Deployment `ProgressDeadlineExceeded` oder läuft die gesamte Rollout-Frist ab, leitet der Runner den Rollback ein. Beim ersten Lauf führt der Rückweg zu null Repliken. Läuft eine einzelne API-Abfrage vor dieser Gesamtfrist in ein Timeout, bleibt das Journal erhalten. Auch nach einem Abbruch zwischen Rollout und Dateiaustausch prüft der nächste Job zuerst den Live-Stand und setzt die offene Veröffentlichung fort.
 
 ## Wiederanlauf, Rollback und Upgrade
 
 **Programmversion wechseln.** In der Helm-Ansicht **Upgrade** wählen. Beim Umstieg von einem eigenen Runner unter `refresh` einmal `image: ""` setzen. OpenShift baut die neue Softwareversion und startet das Image zur Probe mit `--help`. Erst wenn das gelingt, stellt Helm den CronJob um. Laufende Jobs beenden ihre Arbeit mit der bisherigen Version. Der nächste Job erzeugt das neue Service-Image und gibt den Dump nach erfolgreichem Rollout frei.
 
-**Programmversion zurücksetzen.** Ein Helm-Rollback setzt voraus, dass der frühere Runner-Tag im ImageStream noch abrufbar ist. Wurde er aufgeräumt, die frühere Chart-Version als **Upgrade** installieren. Dann kann OpenShift den gepinnten Quellstand neu bauen.
+**Programmversion zurücksetzen.** Unter **Upgrade** die frühere Chart-Version wählen. Helm liest beim Rendern den aktiven Service-Digest und die Release-ID aus dem Deployment. OpenShift kann den gepinnten Runner neu bauen. Die Aktion **Rollback** spielt die gespeicherten Manifeste der gewählten Revision ein. Sie kann ein früheres Service-Image mit dem aktuellen Dump kombinieren oder an einer veralteten `resourceVersion` scheitern. [Rollback-Implementierung in Helm 4.3.2](https://github.com/helm/helm/blob/v4.3.2/pkg/action/rollback.go#L174-L195)
 
 **Datenstand zurücksetzen.** Dafür braucht der Runner den archivierten Dump und den pullbaren Service-Digest. Die Release-ID steht im Log des erfolgreichen Jobs. Für reinen Wiederanlauf `["--recover-only"]` als Argumentliste setzen.
 
@@ -160,6 +160,20 @@ refresh:
 ```
 
 **Claim wechseln.** CronJob pausieren, manuelle Läufe aussetzen und das Journal abschließen. Den alten PVC schreibgeschützt neben den neuen mounten. `rsync -aH /source/ /target/` erhält Archiv-Hardlinks und Gruppenrechte. Mit `test /target/entityfacts.ndjson.gz -ef /target/releases/<release>/entityfacts.ndjson.gz` prüfen. Den neuen PVC als `refresh.storage.dumps.existingClaim` setzen, den Zugriffsmodus passend einstellen und das Upgrade mit `--dry-run=server` prüfen. Beim Umstieg `refresh.suspend=true` setzen, manuell testen und dann den Zeitplan wieder aktivieren. Ein bestehender RWO-Claim erlaubt nur Betrieb auf einem gemeinsamen Node.
+
+**Im Job-Log mitlesen.** Unter **Workloads → Jobs** den Job und dann seinen Pod öffnen. Im Reiter **Logs** steht der aktuelle Schritt am Zeilenanfang. Per CLI liefert `oc logs -f --timestamps job/<jobname>` zusätzlich die Uhrzeit. So sieht ein gekürzter Lauf aus.
+
+```text
+download: Reading GND records from the CATMIR PICA+ stream (offline expansion)
+download: In progress | PICA records read=112193 | selected PICA records written=82028 | elapsed=30s
+build: ef-daily-17 phase=Running | elapsed=60s
+rollout: Deployment ef-daily replicas desired=1 total=2 updated=1 ready=1 available=1 | elapsed=12s
+publish: Release 20261204-145429-e01ab74d041c is live | download=/dumps/entityfacts.ndjson.gz
+```
+
+`download` zählt gelesene GND-Sätze und geschriebene PICA-Sätze. In die Auswahl kommen die Typen `Tp`, `Tg`, `Tb` und `Tf`. Umlenkungen und Löschungen (`008@ $a` gleich `zu` oder `zd`) fallen heraus. `jsonld` zählt gelesene PICA-Sätze und geschriebene JSON-LD-Sätze. `sparkey` baut daraus den Suchindex. Alle Zähler laufen ab Schrittbeginn. In der jeweiligen `.env` steuert `DUMP_PROGRESS_INTERVAL_SECONDS` den Abstand der Zwischenstände (Standard `30`, mit `0` bleibt die Schlussbilanz).
+
+`build` nennt den OpenShift-Build. Dessen Imagebau könnt ihr unter **Builds → Builds** im Detail verfolgen. `candidate` prüft am letzten Datensatz, ob das neue Image dieselben Bytes wie der Dump liefert. `rollout` zeigt Soll, Ist, aktualisierte, bereite und verfügbare Repliken. Während der Runner den Clusterstatus abfragt, meldet er Änderungen sofort und wiederholt einen unveränderten Stand etwa einmal pro Minute. `publish` nennt die Release-ID, sobald der Dump öffentlich ist. Bei einem Rollback steht das Wiederherstellungsziel unter `rollback`.
 
 **Tageslauf überwachen.** Alarmieren, wenn die letzte erfolgreiche Ausführung älter als das Tagesintervall plus Toleranz ist, z. B. 30 Stunden. Nach der Erstinstallation auch einen fehlenden Erfolgszeitpunkt berücksichtigen. Bei einem Ausfall Jobs, `pending.json` und PVC-Belegung prüfen.
 
