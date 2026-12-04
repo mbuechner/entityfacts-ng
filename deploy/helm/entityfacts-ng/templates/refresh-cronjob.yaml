@@ -5,6 +5,7 @@ Project development assisted by OpenAI Codex (GPT-6).
 */ -}}
 {{- $name := printf "ef-%s" .Release.Name }}
 {{- if gt (len $name) 52 }}{{ fail "Use a Helm release name of at most 49 characters for the CronJob" }}{{ end }}
+{{- if contains "." .Release.Name }}{{ fail "Use a Helm release name without dots so the Service name is a single DNS label" }}{{ end }}
 {{- if lt (int .Values.replicaCount) 1 }}{{ fail "replicaCount must be positive" }}{{ end }}
 {{- if not (regexMatch "^[0-9]+$" (toString .Values.refresh.retentionDays)) }}{{ fail "refresh.retentionDays must be a non-negative integer" }}{{ end }}
 {{- $steps := list "download" "jsonld" "sparkey" }}

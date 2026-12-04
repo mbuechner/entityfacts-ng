@@ -13,6 +13,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpRequest.BodyPublisher;
 import java.net.http.HttpRequest.BodyPublishers;
 import java.net.http.HttpResponse.BodyHandlers;
+import java.net.http.HttpTimeoutException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.KeyStore;
@@ -21,6 +22,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.regex.Pattern;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.TrustManagerFactory;
@@ -36,8 +38,31 @@ import tools.jackson.databind.node.ObjectNode;
 public final class OpenShift implements Cluster {
     private static final JsonMapper JSON = JsonMapper.builder().build();
     private static final String RELEASE = "mbuechner.github.io/release";
+    private static final String CANDIDATE = "mbuechner.github.io/candidate";
+    private static final String ATTEMPT = "mbuechner.github.io/probe-id";
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(30);
     private static final Duration POLL = Duration.ofSeconds(3);
+
+    /** Reports state changes immediately and confirms once a minute that polling is still active. */
+    private static final class WaitStatus {
+        private final String operation;
+        private final long started = System.nanoTime();
+        private long lastReport;
+        private String previous;
+
+        WaitStatus(String operation) {
+            this.operation = operation;
+        }
+
+        void report(String state) {
+            long now = System.nanoTime();
+            if (!state.equals(previous) || now - lastReport >= Duration.ofMinutes(1).toNanos()) {
+                System.out.printf("%s %s | elapsed=%ds%n", operation, state, Duration.ofNanos(now - started).toSeconds());
+                previous = state;
+                lastReport = now;
+            }
+        }
+    }
 
     private final HttpClient client;
     private final URI api;
@@ -143,16 +168,23 @@ public final class OpenShift implements Cluster {
 
     @Override
     public String build(Path snapshot) throws Exception {
+        var context = BinaryBuildContext.from(assets, snapshot);
+        System.out.printf("build: Uploading the Containerfile, service JAR and Sparkey index to BuildConfig %s | bytes=%d%n",
+                name, context.contentLength());
         var started = request("POST", builds + "/buildconfigs/" + name + "/instantiatebinary",
-                BinaryBuildContext.from(assets, snapshot), "application/octet-stream",
-                deadline("UPLOAD_TIMEOUT_SECONDS"), false);
+                context, "application/octet-stream", deadline("UPLOAD_TIMEOUT_SECONDS"), false);
         String build = started.at("/metadata/name").stringValue("");
         if (!build.matches(Pattern.quote(name) + "-[0-9]+")) throw new IOException("Unexpected Build name");
-        System.out.println("Waiting for Build " + build);
+        System.out.printf("build: Upload accepted. Waiting for Build %s to produce the service image%n", build);
+        var progress = new WaitStatus("build: " + build);
         var deadline = deadline("BUILD_TIMEOUT_SECONDS");
         while (!deadline.expired()) {
             var status = get(builds + "/builds/" + build, deadline).path("status");
             String phase = status.path("phase").stringValue("");
+            progress.report(switch (phase) {
+                case "New", "Pending", "Running", "Complete", "Failed", "Error", "Cancelled" -> "phase=" + phase;
+                default -> "awaiting a known Build phase";
+            });
             switch (phase) {
                 case "Complete" -> {
                     String digest = status.at("/output/to/imageDigest").stringValue("");
@@ -160,6 +192,7 @@ public final class OpenShift implements Cluster {
                     if (!digest.matches("sha256:[0-9a-f]{64}") || !reference.matches("[^@\\s]+:candidate")) {
                         throw new IOException("No candidate reference and digest on completed Build " + build);
                     }
+                    System.out.printf("build: Build %s produced service image digest %s%n", build, digest);
                     return reference.substring(0, reference.lastIndexOf(':')) + "@" + digest;
                 }
                 case "Failed", "Error", "Cancelled" -> throw new IOException("Build " + build + ": " + phase);
@@ -169,12 +202,36 @@ public final class OpenShift implements Cluster {
         throw new IOException("Build exceeded timeout: " + build);
     }
 
-    private void deleteCandidate(String path, Deadline deadline) throws IOException, InterruptedException {
-        request("DELETE", path, BodyPublishers.noBody(), null, deadline.cappedAt(REQUEST_TIMEOUT), true);
+    /** A null attempt accepts a stale candidate of an earlier Job from this Helm installation. */
+    private void requireCandidate(JsonNode pod, String attempt) throws IOException {
+        var metadata = pod.path("metadata");
+        if (name.equals(metadata.path("labels").path(CANDIDATE).stringValue("")) && (attempt == null
+                || attempt.equals(metadata.path("annotations").path(ATTEMPT).stringValue("")))) {
+            for (var owner : metadata.path("ownerReferences")) {
+                if ("batch/v1".equals(owner.path("apiVersion").stringValue("")) && "Job".equals(owner.path("kind").stringValue(""))
+                        && !owner.path("uid").stringValue("").isEmpty()
+                        && (attempt == null || env.get("JOB_UID").equals(owner.path("uid").stringValue("")))) return;
+            }
+        }
+        throw new IOException("Pod at the candidate name belongs to another workload or probe attempt");
+    }
+
+    private boolean deleteCandidate(String path, String attempt, Deadline deadline) throws IOException, InterruptedException {
+        var pod = request("GET", path, BodyPublishers.noBody(), null, deadline.cappedAt(REQUEST_TIMEOUT), true);
+        if (pod == null) return false;
+        requireCandidate(pod, attempt);
+        String uid = pod.at("/metadata/uid").stringValue("");
+        if (uid.isEmpty()) throw new IOException("Missing candidate Pod UID");
+        // A Pod replaced after the lookup must survive this deletion.
+        var options = Map.of("apiVersion", "v1", "kind", "DeleteOptions", "preconditions", Map.of("uid", uid));
+        request("DELETE", path, BodyPublishers.ofByteArray(JSON.writeValueAsBytes(options)), "application/json",
+                deadline.cappedAt(REQUEST_TIMEOUT), true);
+        return true;
     }
 
     @Override
     public void testCandidate(String image, Path dump) throws Exception {
+        System.out.println("candidate: Scanning the compressed JSON-LD dump for its last record to check the service response");
         byte[] expected = CandidateProbe.lastRow(dump);
         String pod = name + "-candidate";
         String path = pods + "/" + pod;
@@ -184,34 +241,52 @@ public final class OpenShift implements Cluster {
         spec.put("restartPolicy", "Never").put("automountServiceAccountToken", false);
         var owner = Map.of("apiVersion", "batch/v1", "kind", "Job",
                 "name", env.get("JOB_NAME"), "uid", env.get("JOB_UID"));
+        String attempt = UUID.randomUUID().toString();
         var metadata = Map.of("name", pod, "ownerReferences", List.of(owner),
-                "labels", Map.of("mbuechner.github.io/candidate", name));
+                "labels", Map.of(CANDIDATE, name), "annotations", Map.of(ATTEMPT, attempt));
         var candidate = Map.of("apiVersion", "v1", "kind", "Pod", "metadata", metadata, "spec", spec);
-        deleteCandidate(path, deadline);
-        while (request("GET", path, BodyPublishers.noBody(), null, deadline.cappedAt(REQUEST_TIMEOUT), true) != null) {
-            deadline.pause(POLL);
-            if (deadline.expired()) throw new IOException("Previous candidate still present");
+        System.out.printf("candidate: Clearing any previous test Pod before creating %s%n", pod);
+        var progress = new WaitStatus("candidate: Pod " + pod);
+        if (deleteCandidate(path, null, deadline)) {
+            while (request("GET", path, BodyPublishers.noBody(), null, deadline.cappedAt(REQUEST_TIMEOUT), true) != null) {
+                progress.report("waiting for the previous test Pod to terminate");
+                deadline.pause(POLL);
+                if (deadline.expired()) throw new IOException("Previous candidate still present");
+            }
         }
-        write("POST", pods, candidate, "application/json", deadline);
-        try {
+        // The API can create the Pod even when the response is lost. Cleanup has its own time budget.
+        try (AutoCloseable cleanup = () -> {
+            if (deleteCandidate(path, attempt, Deadline.after(REQUEST_TIMEOUT))) {
+                System.out.printf("candidate: Requested deletion of test Pod %s%n", pod);
+            }
+        }) {
+            write("POST", pods, candidate, "application/json", deadline);
+            System.out.printf("candidate: Created Pod %s. Waiting for its readiness probe%n", pod);
             while (!deadline.expired()) {
-                var status = get(path, deadline).path("status");
+                var running = get(path, deadline);
+                requireCandidate(running, attempt);
+                var status = running.path("status");
                 String phase = status.path("phase").stringValue("");
-                if (phase.equals("Succeeded") || phase.equals("Failed")) throw new IOException("Candidate stopped: " + phase);
+                if (phase.equals("Succeeded") || phase.equals("Failed")) {
+                    progress.report("phase=" + phase + ", stopped before the HTTP check");
+                    throw new IOException("Candidate stopped: " + phase);
+                }
                 for (var condition : status.path("conditions")) {
                     if ("Ready".equals(condition.path("type").stringValue()) && "True".equals(condition.path("status").stringValue())) {
+                        System.out.printf("candidate: Pod %s is ready, checking the last dump record over HTTP%n", pod);
                         var address = InetAddress.ofLiteral(status.path("podIP").stringValue()).getHostAddress();
                         var base = new URI("http", null, address, 8080, null, null, null);
                         CandidateProbe.verify(base, expected, deadline);
                         return;
                     }
                 }
+                progress.report(switch (phase) {
+                    case "Pending", "Running", "Unknown" -> "phase=" + phase + ", waiting for readiness";
+                    default -> "waiting for Pod status and readiness";
+                });
                 deadline.pause(POLL);
             }
             throw new IOException("Candidate did not become ready");
-        } finally {
-            // Cleanup also runs when the candidate's own time budget has expired.
-            deleteCandidate(path, Deadline.after(REQUEST_TIMEOUT));
         }
     }
 
@@ -233,26 +308,47 @@ public final class OpenShift implements Cluster {
             int replicas = target.bootstrap() ? 0 : Integer.parseInt(env.get("INITIAL_REPLICAS"));
             patch.add(Map.of("op", "add", "path", "/spec/replicas", "value", replicas));
         }
+        System.out.printf("rollout: Updating Deployment %s from release %s to %s%n", name, previous.release(), target.release());
         write("PATCH", deployments, patch, "application/json-patch+json", Deadline.after(REQUEST_TIMEOUT));
     }
 
     @Override
     public void waitRollout(Release target) throws Exception {
+        waitRollout(target, REQUEST_TIMEOUT);
+    }
+
+    /** A stalled status request can consume its own budget or the remaining rollout budget. */
+    void waitRollout(Release target, Duration statusReadTimeout) throws Exception {
         var deadline = deadline("ROLLOUT_TIMEOUT_SECONDS");
+        var progress = new WaitStatus("rollout: Deployment " + name);
         while (!deadline.expired()) {
-            var deployment = get(deployments, deadline);
+            JsonNode deployment;
+            try {
+                deployment = get(deployments, deadline.cappedAt(statusReadTimeout));
+            } catch (HttpTimeoutException timeout) {
+                if (!deadline.expired()) throw timeout;
+                break;
+            }
             if (!deployed(deployment).equals(target)) throw new IOException("Deployment changed during rollout");
             var status = deployment.path("status");
             int replicas = deployment.at("/spec/replicas").asInt();
-            if (status.path("observedGeneration").asLong(-1) == deployment.at("/metadata/generation").asLong()) {
-                if ((replicas > 0 || target.bootstrap()) &&
-                        List.of("replicas", "updatedReplicas", "readyReplicas", "availableReplicas").stream()
-                                .allMatch(field -> status.path(field).asInt(0) == replicas)) return;
+            long generation = deployment.at("/metadata/generation").asLong();
+            if (status.path("observedGeneration").asLong(-1) == generation) {
+                int total = status.path("replicas").asInt(0);
+                int updated = status.path("updatedReplicas").asInt(0);
+                int ready = status.path("readyReplicas").asInt(0);
+                int available = status.path("availableReplicas").asInt(0);
+                progress.report("replicas desired=%d total=%d updated=%d ready=%d available=%d".formatted(replicas,
+                        total, updated, ready, available));
+                if ((target.bootstrap() ? replicas == 0 : replicas > 0) && total == replicas && updated == replicas
+                        && ready == replicas && available == replicas) return;
                 for (var condition : status.path("conditions")) {
-                    if ("ProgressDeadlineExceeded".equals(condition.path("reason").stringValue())) {
+                    if (!target.bootstrap() && "ProgressDeadlineExceeded".equals(condition.path("reason").stringValue())) {
                         throw new RolloutFailure("Deployment exceeded its progress deadline");
                     }
                 }
+            } else {
+                progress.report("waiting for the controller to observe generation " + generation);
             }
             deadline.pause(POLL);
         }

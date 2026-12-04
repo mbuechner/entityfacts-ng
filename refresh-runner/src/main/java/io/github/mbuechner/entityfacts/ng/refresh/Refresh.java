@@ -48,9 +48,12 @@ public final class Refresh {
         try (var file = FileChannel.open(root.resolve(".refresh.lock"), CREATE, WRITE); var lock = file.tryLock()) {
             if (lock == null) throw new IOException("Another job holds the PVC lock");
             var store = new ReleaseStore(root, OpenShift.inCluster());
+            System.out.println("recovery: Acquired the dump PVC lock. Checking for an unfinished publication");
             store.recover();
             if (rollback) {
-                store.promote(store.manifest(args[1]));
+                Release target = store.manifest(args[1]);
+                System.out.println("rollback: Activating archived release " + target.release());
+                store.promote(target);
             } else if (!recoverOnly) {
                 store.prune(Integer.parseInt(System.getenv("RETENTION_DAYS")));
                 String id = STAMP.format(Instant.now()) + "-" + UUID.randomUUID().toString().replace("-", "").substring(0, 12);
@@ -61,12 +64,11 @@ public final class Refresh {
 
     /** Records a release for promotion only after its immutable candidate passes the HTTP probe. */
     static void buildRelease(ReleaseStore store, String id, Path snapshot, Generate generate) throws Exception {
-        System.out.println("Starting release " + id);
+        System.out.println("release: Starting daily refresh " + id);
         Path dump = store.archive(id);
         Files.createDirectory(dump.getParent());
         generate.run(dump, snapshot);
         Release target = new Release(id, store.cluster.build(snapshot));
-        System.out.printf("Testing %s %s%n", id, target.image());
         store.cluster.testCandidate(target.image(), dump);
         store.record(target);
         store.promote(target);

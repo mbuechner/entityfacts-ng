@@ -80,6 +80,8 @@ class EntityServiceIT {
             for (String hidden : List.of("/actuator", "/actuator/health", "/health/readiness", "/actuator/env")) {
                 assertProblem(client.send(request(base.resolve(hidden), "GET"), ofByteArray()), 404, "Not Found");
             }
+            assertProblem(client.send(request(base.resolve("/missing"), "GET", "Accept", "text/html"),
+                    ofByteArray()), 404, "Not Found");
             assertValidationSkipsTheBody(client, base.resolve("/" + TAG_ONLY_ID));
             URI entity = base.resolve("/" + ID);
             var identity = client.send(request(entity, "GET", "Origin", "https://catalog.example"), ofByteArray());

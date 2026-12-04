@@ -82,6 +82,6 @@ public final class CandidateProbe {
                 throw new IOException("Candidate returned unexpected JSON-LD or ETag for " + id);
             }
         }
-        System.out.printf("Verified GET /%s %s%n", id, etag);
+        System.out.printf("candidate: GND %s returned HTTP 200 and application/ld+json, response bytes and ETag match the dump%n", id);
     }
 }

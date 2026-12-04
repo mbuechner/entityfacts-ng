@@ -21,6 +21,28 @@ class ReleaseStoreTest {
     private static final Release NEXT = new Release("next", "service@sha256:" + "2".repeat(64));
 
     @Test
+    void selectingTheCurrentReleaseWhileUnhealthyStillAllowsRollbackToAnotherArchive() throws Exception {
+        var cluster = new Deployment();
+        var store = new Store(cluster);
+        store.prepare(FIRST);
+        store.promote(FIRST);
+        cluster.unavailable = FIRST;
+
+        store.promote(FIRST);
+        assertFalse(Files.exists(dumps.resolve("pending.json")));
+
+        // Older versions could leave this journal after trying to roll back to the same unhealthy release.
+        String current = Files.readString(dumps.resolve("published.json"));
+        Path pending = dumps.resolve("pending.json");
+        Files.writeString(pending, "{\"previous\":%s,\"target\":%s,\"rollback\":true}".formatted(current, current));
+        store.recover();
+        assertFalse(Files.exists(pending));
+        store.prepare(NEXT);
+        store.promote(NEXT);
+        assertEquals(NEXT, cluster.current());
+    }
+
+    @Test
     void canRestoreTheEmptyInstallationAfterCrashDuringFirstPublication() throws Exception {
         var cluster = new Deployment();
         var store = new Store(cluster);

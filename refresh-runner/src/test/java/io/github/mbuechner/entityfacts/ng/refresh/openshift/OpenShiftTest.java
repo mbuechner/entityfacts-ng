@@ -38,6 +38,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -51,6 +52,8 @@ class OpenShiftTest {
     private static final String REPOSITORY = "registry.local:5000/library/ef-test";
     private static final String DIGEST = "sha256:" + "ab".repeat(32);
     private static final String RELEASE = "mbuechner.github.io/release";
+    private static final String PODS = "/api/v1/namespaces/library/pods";
+    private static final String POD_UID = "f31f01aa-96a8-4ed8-9d75-be80279ee3c9";
     private final AtomicReference<Throwable> handlerFailure = new AtomicReference<>();
     private final Map<String, byte[]> archive = new HashMap<>();
     private final Map<String, String> env = new HashMap<>(Map.of("RESOURCE_NAME", "ef-test", "INITIAL_REPLICAS", "3",
@@ -254,9 +257,30 @@ class OpenShiftTest {
         try {
             // The first poll and pause consume three of the five rollout seconds.
             assertTimeoutPreemptively(Duration.ofSeconds(7), () ->
-                    assertThrows(HttpTimeoutException.class, () -> cluster.waitRollout(target)));
+                    assertThrows(RolloutFailure.class, () -> cluster.waitRollout(target)));
             assertEquals(0, partialBody.getCount());
             assertEquals(2, polls.get());
+        } finally {
+            releaseBody.countDown();
+        }
+    }
+
+    @Test
+    void stalledStatusReadWithinRolloutBudgetLeavesRecoveryPending() {
+        var target = new Release("fixture", REPOSITORY + "@" + DIGEST);
+        var releaseBody = new CountDownLatch(1);
+        serve(exchange -> {
+            exchange.sendResponseHeaders(200, 200);
+            exchange.getResponseBody().write('{');
+            exchange.getResponseBody().flush();
+            try {
+                releaseBody.await(5, TimeUnit.SECONDS);
+            } catch (InterruptedException stopped) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        try {
+            assertThrows(HttpTimeoutException.class, () -> cluster.waitRollout(target, Duration.ofMillis(200)));
         } finally {
             releaseBody.countDown();
         }
@@ -271,7 +295,7 @@ class OpenShiftTest {
 
     @Test
     void podOutsideTheServiceKeepsProbesAndReadOnlyMountsAndMustReachReady() throws Exception {
-        String path = "/api/v1/namespaces/library/pods";
+        String path = PODS;
         String image = REPOSITORY + "@" + DIGEST;
         var probe = Map.of("httpGet", Map.of("path", "/health/ready", "port", "http"));
         var mount = Map.of("name", "tmp", "mountPath", "/tmp");
@@ -281,6 +305,7 @@ class OpenShiftTest {
         var spec = Map.of("containers", List.of(container), "volumes", List.of(Map.of("name", "tmp", "emptyDir", Map.of())));
         var reads = new AtomicInteger();
         var deletes = new AtomicInteger();
+        var createdMetadata = new AtomicReference<JsonNode>();
         serve(exchange -> {
             String url = exchange.getRequestURI().getPath();
             if (url.equals(DEPLOYMENT)) {
@@ -298,31 +323,85 @@ class OpenShiftTest {
                 assertEquals(JSON.valueToTree(probe), pod.at("/spec/containers/0/readinessProbe"));
                 assertEquals(JSON.valueToTree(security), pod.at("/spec/containers/0/securityContext"));
                 assertEquals(JSON.valueToTree(mount), pod.at("/spec/containers/0/volumeMounts/0"));
+                createdMetadata.set(((ObjectNode) pod.path("metadata")).put("uid", POD_UID));
                 respond(exchange, Map.of());
             } else {
                 assertEquals(path + "/ef-test-candidate", url);
                 if (exchange.getRequestMethod().equals("DELETE")) {
                     deletes.incrementAndGet();
-                    respond(exchange, Map.of());
+                    assertEquals(POD_UID, JSON.readTree(exchange.getRequestBody().readAllBytes()).at("/preconditions/uid").asString());
+                    exchange.sendResponseHeaders(500, -1);
                 } else {
                     switch (reads.incrementAndGet()) {
                         case 1 -> exchange.sendResponseHeaders(404, -1); // old candidate gone
-                        case 2 -> respond(exchange, Map.of("status", Map.of("phase", "Running",
+                        case 2 -> respond(exchange, Map.of("metadata", createdMetadata.get(), "status", Map.of("phase", "Running",
                                 "conditions", List.of(Map.of("type", "Ready", "status", "False")))));
-                        default -> respond(exchange, Map.of("status", Map.of("phase", "Failed")));
+                        default -> respond(exchange, Map.of("metadata", createdMetadata.get(), "status", Map.of("phase", "Failed")));
                     }
                 }
             }
         });
+        Path dump = candidateDump();
+        var error = assertThrows(IOException.class, () -> cluster.testCandidate(image, dump));
+        assertEquals("Candidate stopped: Failed", error.getMessage());
+        assertEquals(1, error.getSuppressed().length);
+        assertTrue(error.getSuppressed()[0].getMessage().contains("returned HTTP 500"));
+        assertEquals(4, reads.get());
+        assertEquals(1, deletes.get());
+    }
+
+    private Path candidateDump() throws IOException {
         Path dump = temp.resolve("entityfacts.ndjson.gz");
         try (var gzip = new GZIPOutputStream(Files.newOutputStream(dump))) {
             gzip.write(JSON.writeValueAsBytes(Map.of("@id", "https://d-nb.info/gnd/123")));
             gzip.write('\n');
         }
-        var error = assertThrows(IOException.class, () -> cluster.testCandidate(image, dump));
-        assertEquals("Candidate stopped: Failed", error.getMessage());
-        assertEquals(3, reads.get());
-        assertEquals(2, deletes.get());
+        return dump;
+    }
+
+    @Test
+    void lostCreateResponseDeletesOnlyThePodFromThisAttempt() throws Exception {
+        var created = new AtomicReference<JsonNode>();
+        var attempts = new AtomicInteger();
+        var deletes = new AtomicInteger();
+        serve(exchange -> {
+            String path = exchange.getRequestURI().getPath();
+            if (path.equals(DEPLOYMENT)) {
+                var target = new Release("bootstrap", REPOSITORY + ":unpublished");
+                respond(exchange, pendingDeployment(target));
+            } else if (path.equals(PODS)) {
+                var pod = JSON.readTree(exchange.getRequestBody().readAllBytes());
+                var metadata = ((ObjectNode) pod.path("metadata")).put("uid", POD_UID);
+                if (attempts.incrementAndGet() == 2) {
+                    // Same name and Job; the Pod belongs to another probe attempt.
+                    ((ObjectNode) metadata.path("annotations")).put("mbuechner.github.io/probe-id", "other-attempt");
+                }
+                created.set(pod);
+                exchange.sendResponseHeaders(201, 100);
+                exchange.getResponseBody().write('{'); // The Pod exists, but its response body is truncated.
+            } else {
+                assertEquals(PODS + "/ef-test-candidate", path);
+                if ("DELETE".equals(exchange.getRequestMethod())) {
+                    var options = JSON.readTree(exchange.getRequestBody().readAllBytes());
+                    assertEquals(POD_UID, options.at("/preconditions/uid").asString());
+                    deletes.incrementAndGet();
+                    created.set(null);
+                    respond(exchange, Map.of());
+                } else if (created.get() == null) {
+                    exchange.sendResponseHeaders(404, -1);
+                } else {
+                    respond(exchange, created.get());
+                }
+            }
+        });
+        Path dump = candidateDump();
+        String image = REPOSITORY + "@" + DIGEST;
+        assertThrows(IOException.class, () -> cluster.testCandidate(image, dump));
+        assertNull(created.get());
+        assertEquals(1, deletes.get());
+        assertThrows(IOException.class, () -> cluster.testCandidate(image, dump));
+        assertNotNull(created.get());
+        assertEquals(1, deletes.get());
     }
 
     @Test
@@ -331,19 +410,36 @@ class OpenShiftTest {
         var container = Map.of("name", "service", "image", target.image());
         var template = Map.of("metadata", Map.of("annotations", Map.of(RELEASE, target.release())),
                 "spec", Map.of("containers", List.of(container)));
-        var generation = new AtomicInteger(1);
+        var requests = new AtomicInteger();
         var updated = new AtomicInteger(2);
         serve(exchange -> {
             assertEquals(DEPLOYMENT, exchange.getRequestURI().getPath());
-            var status = Map.of("observedGeneration", generation.getAndSet(2), "replicas", 3, "updatedReplicas", updated.get(),
+            var status = Map.of("observedGeneration", requests.incrementAndGet() == 1 ? 1 : 2, "replicas", 3, "updatedReplicas", updated.get(),
                     "readyReplicas", 3, "availableReplicas", 3, "conditions", List.of(Map.of("reason", "ProgressDeadlineExceeded")));
             respond(exchange, Map.of("metadata", Map.of("generation", 2), "spec", Map.of("replicas", 3, "template", template),
                     "status", status));
         });
         // A stale generation must not finish the rollout or trigger a rollback.
         assertThrows(RolloutFailure.class, () -> cluster.waitRollout(target));
-        assertEquals(2, generation.get());
+        assertEquals(2, requests.get());
         updated.set(3);
         cluster.waitRollout(target);
+        assertEquals(3, requests.get());
+    }
+
+    @Test
+    void bootstrapRollbackWaitsForPodsToDisappearDespiteThePreviousProgressDeadline() throws Exception {
+        var target = new Release("bootstrap", REPOSITORY + ":unpublished");
+        var template = JSON.valueToTree(pendingDeployment(target)).at("/spec/template");
+        var requests = new AtomicInteger();
+        serve(exchange -> {
+            int remaining = requests.incrementAndGet() == 1 ? 1 : 0;
+            var status = Map.of("observedGeneration", 2, "replicas", remaining,
+                    "conditions", List.of(Map.of("reason", "ProgressDeadlineExceeded")));
+            respond(exchange, Map.of("metadata", Map.of("generation", 2), "spec", Map.of("replicas", 0, "template", template),
+                    "status", status));
+        });
+        cluster.waitRollout(target);
+        assertEquals(2, requests.get());
     }
 }

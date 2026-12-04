@@ -92,6 +92,12 @@ class HelmUpgradeIT {
     }
 
     @Test
+    void rejectsReleaseNamesThatWouldProduceAnInvalidService() throws Exception {
+        String error = runHelm(List.of("helm", "template", "daily.test", CHART.toString()), false);
+        assertTrue(error.contains("Use a Helm release name without dots"), error);
+    }
+
+    @Test
     void workloadsFitAProjectWithADefaultCpuLimitOf200m() throws Exception {
         var command = List.of("helm", "template", "smoke", CHART.toString());
         var example = new ArrayList<>(command);

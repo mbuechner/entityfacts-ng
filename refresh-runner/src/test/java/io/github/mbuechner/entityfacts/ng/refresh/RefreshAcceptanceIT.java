@@ -19,12 +19,15 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 import java.util.zip.GZIPInputStream;
 
 import io.github.mbuechner.entityfacts.ng.refresh.openshift.CandidateProbe;
+import io.github.mbuechner.entityfacts.ng.refresh.openshift.Deadline;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import tools.jackson.databind.json.JsonMapper;
@@ -39,9 +42,27 @@ class RefreshAcceptanceIT {
     private static final String SERVICE = "service/target/entityfacts-ng-service.jar";
     private static final String PUBLIC_BASE = "https://data.example.org/entityfacts/";
     private static final List<String> PROFILES = List.of("download", "jsonld", "sparkey");
+    private static final Set<String> FIXTURE_OS_ENV = Set.of("PATH", "SYSTEMROOT", "WINDIR", "TEMP", "TMP", "TMPDIR",
+            "HOME", "USERPROFILE", "LOCALAPPDATA", "LANG", "LC_ALL", "LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH");
 
     @TempDir Path temp;
     private Path profiles;
+
+    @Test
+    void reportsStoppedDownloadWithoutExposingPrivateProfileValues() throws Exception {
+        for (String profile : PROFILES) {
+            Path dir = Files.createDirectories(temp.resolve("jobs").resolve(profile));
+            Files.writeString(dir.resolve(".env"), profile.equals("download") ? "INPUT=private-fixture.pica\n" : "");
+        }
+        var failure = assertThrows(IOException.class,
+                () -> generateFixture(temp.resolve("entityfacts.ndjson.gz"), temp.resolve("index"), temp));
+        String report = failure.getMessage();
+        assertTrue(report.contains("download: Failed (exit code 1) | PICA records read=0"), report);
+        assertTrue(report.contains("download: Reading GND records from the configured PICA+ file"), report);
+        assertFalse(report.contains("Completed"), report);
+        assertFalse(report.contains("jsonld: Starting"), report);
+        assertFalse(report.contains("private-fixture"), report);
+    }
 
     @Test
     void publishesOnlyCheckedReleasesAndRecoversInterruptedPublication() throws Exception {
@@ -108,7 +129,34 @@ class RefreshAcceptanceIT {
             }
         }
         Refresh.buildRelease(store, id, work.resolve("snapshot"),
-                (dump, snapshot) -> DumpJobs.generate(dump, snapshot, work, TOOL));
+                (dump, snapshot) -> generateFixture(dump, snapshot, work));
+    }
+
+    /** Runs the real dump subprocesses with only the test profiles and the host's OS settings. */
+    private static void generateFixture(Path dump, Path snapshot, Path work) throws IOException, InterruptedException {
+        var java = Path.of(System.getProperty("java.home"), "bin", "java");
+        var child = new ProcessBuilder(java.toString(), "-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8",
+                "-cp", System.getProperty("surefire.test.class.path", System.getProperty("java.class.path")),
+                RefreshAcceptanceIT.class.getName(), dump.toString(), snapshot.toString(), work.toString());
+        child.environment().keySet().removeIf(key -> !FIXTURE_OS_ENV.contains(key.toUpperCase(Locale.ROOT)));
+        Path log = work.resolve("runner.log");
+        var process = child.redirectErrorStream(true).redirectOutput(log.toFile()).start();
+        try {
+            if (!process.waitFor(90, TimeUnit.SECONDS)) throw new IOException("Fixture dump timed out");
+            String report = Files.readString(log);
+            if (process.exitValue() != 0) throw new IOException(report);
+            System.out.print(report);
+        } finally {
+            if (process.isAlive()) {
+                process.descendants().forEach(ProcessHandle::destroyForcibly);
+                process.destroyForcibly();
+            }
+        }
+    }
+
+    /** Entry point of the isolated fixture process launched by {@link #generateFixture}. */
+    public static void main(String[] args) throws Exception {
+        DumpJobs.generate(Path.of(args[0]), Path.of(args[1]), Path.of(args[2]), TOOL);
     }
 
     private static void verifyPublication(String scenario, String id, long count, Path dumps, LocalCluster cluster)
@@ -133,7 +181,8 @@ class RefreshAcceptanceIT {
 
     private static void verifyDownload(LocalCluster cluster, Path expectedDump) throws Exception {
         URI base = cluster.production.url();
-        var index = cluster.http.send(HttpRequest.newBuilder(base.resolve("/dumps/")).GET().build(),
+        var deadline = Deadline.after(Duration.ofSeconds(15));
+        var index = deadline.send(cluster.http, HttpRequest.newBuilder(base.resolve("/dumps/")).GET().build(),
                 HttpResponse.BodyHandlers.ofString(UTF_8));
         assertEquals(200, index.statusCode());
         var link = Pattern.compile("<a href=\"([^\"]+)\">entityfacts\\.ndjson\\.gz</a>").matcher(index.body());
@@ -144,7 +193,7 @@ class RefreshAcceptanceIT {
         assertFalse(index.body().contains("published.json"));
         var request = HttpRequest.newBuilder(downloadUri)
                 .header("Accept-Encoding", "gzip").GET().build();
-        var download = cluster.http.send(request, HttpResponse.BodyHandlers.ofByteArray());
+        var download = deadline.send(cluster.http, request, HttpResponse.BodyHandlers.ofByteArray());
         assertEquals(200, download.statusCode());
         assertEquals("application/gzip", download.headers().firstValue("Content-Type").orElseThrow());
         assertTrue(download.headers().firstValue("Content-Encoding").isEmpty());
@@ -187,6 +236,7 @@ class RefreshAcceptanceIT {
         private final Path path;
         private final Path dumps;
         private final List<String> tags = new ArrayList<>();
+        private final List<String> containers = new ArrayList<>();
         private final HttpClient http = HttpClient.newBuilder().proxy(HttpClient.Builder.NO_PROXY).build();
         private Release current = new Release("bootstrap", repository + ":unpublished");
         private Running production;
@@ -251,26 +301,29 @@ class RefreshAcceptanceIT {
 
         private Running start(String image) throws Exception {
             String name = "entityfacts-acceptance-" + UUID.randomUUID();
+            containers.add(name); // Also covers cleanup after a failed stop of the previous release.
+            var startup = Deadline.after(Duration.ofSeconds(60));
             try {
-                podman("run", "-d", "--name", name, "--pull=never", "--read-only", "--read-only-tmpfs=false",
+                podman(startup, "run", "-d", "--name", name, "--pull=never", "--read-only", "--read-only-tmpfs=false",
                         "--user", "27341:0", "--cap-drop=ALL", "--tmpfs", "/tmp:rw,exec,nosuid,nodev",
                         "--volume", dumps.toAbsolutePath() + ":/dumps:ro",
                         "-p", "127.0.0.1::8080", image);
-                URI base = URI.create("http://" + podman("port", name, "8080/tcp"));
-                var probe = HttpRequest.newBuilder(base.resolve("/health/ready")).timeout(Duration.ofSeconds(2)).build();
-                long deadline = System.nanoTime() + Duration.ofSeconds(60).toNanos();
-                while (System.nanoTime() < deadline) {
+                URI base = URI.create("http://" + podman(startup, "port", name, "8080/tcp"));
+                var probe = HttpRequest.newBuilder(base.resolve("/health/ready")).build();
+                while (!startup.expired()) {
                     try {
-                        if (http.send(probe, HttpResponse.BodyHandlers.discarding()).statusCode() == 200) {
+                        var response = startup.cappedAt(Duration.ofSeconds(2)).send(http, probe, HttpResponse.BodyHandlers.discarding());
+                        if (response.statusCode() == 200) {
                             return new Running(name, base);
                         }
                     } catch (IOException ignored) {
                         // The port can precede Tomcat's listener during startup.
                     }
-                    if (!"true".equals(podman("inspect", "--format", "{{.State.Running}}", name))) {
+                    if (startup.expired()) break;
+                    if (!"true".equals(podman(startup, "inspect", "--format", "{{.State.Running}}", name))) {
                         throw new IOException("Image exited before readiness: " + image);
                     }
-                    Thread.sleep(250);
+                    startup.pause(Duration.ofMillis(250));
                 }
                 throw new IOException("Image did not become ready: " + image);
             } catch (Exception e) {
@@ -281,15 +334,20 @@ class RefreshAcceptanceIT {
 
         private void remove(String name) throws Exception {
             podman("rm", "--force", "--ignore", name);
+            containers.remove(name);
         }
 
         private String podman(String... args) throws Exception {
+            return podman(Deadline.after(Duration.ofMinutes(5)), args);
+        }
+
+        private String podman(Deadline deadline, String... args) throws Exception {
             var command = new ArrayList<>(List.of("podman"));
             command.addAll(List.of(args));
             Path out = path.resolve("podman.out");
             Path err = path.resolve("podman.err");
             var process = new ProcessBuilder(command).redirectOutput(out.toFile()).redirectError(err.toFile()).start();
-            if (!process.waitFor(5, TimeUnit.MINUTES)) {
+            if (!process.waitFor(deadline.endNanos() - System.nanoTime(), TimeUnit.NANOSECONDS)) {
                 process.destroyForcibly().waitFor();
                 throw new IOException("podman " + args[0] + " timed out");
             }
@@ -300,7 +358,11 @@ class RefreshAcceptanceIT {
         @Override
         public void close() throws Exception {
             http.close();
-            if (production != null) remove(production.name());
+            if (!containers.isEmpty()) {
+                var cleanup = new ArrayList<>(List.of("rm", "--force", "--ignore"));
+                cleanup.addAll(containers);
+                podman(cleanup.toArray(String[]::new));
+            }
             for (String tag : tags.reversed()) podman("rmi", tag);
         }
     }

@@ -108,17 +108,37 @@ class ReleaseStore {
     void promote(Release target) throws Exception {
         if (Files.exists(pending)) throw new IOException("Recover the pending release first");
         if (!target.equals(manifest(target.release()))) throw new IOException("Release differs from the tested image");
-        save(pending, new Journal(current(), target, false));
-        recover();
+        Release previous = current();
+        if (previous.equals(target)) {
+            System.out.printf("publish: Release %s is already published%n", target.release());
+            return;
+        }
+        Journal journal = new Journal(previous, target, false);
+        save(pending, journal);
+        apply(journal);
     }
 
     /** Replays the recorded decision against the live Deployment before exposing the corresponding dump. */
     void recover() throws Exception {
         if (!Files.exists(pending)) {
-            current();
+            Release live = current();
+            System.out.printf("recovery: No unfinished publication | current release=%s%n", live.release());
             return;
         }
         Journal journal = JSON.readValue(Files.readAllBytes(pending), Journal.class);
+        // Earlier runners journaled rollbacks to the currently published release, even if it was unhealthy.
+        if (journal.previous().equals(journal.target()) && current().equals(journal.target())) {
+            clearJournal();
+            System.out.printf("recovery: Release %s was already published. Cleared its redundant journal%n", journal.target().release());
+            return;
+        }
+        System.out.printf("recovery: Resuming %s from the publication journal%n",
+                journal.rollback() ? "rollback to " + journal.previous().release() : "publication of " + journal.target().release());
+        apply(journal);
+    }
+
+    /** Applies the durable decision for both a new publication and a resumed one. */
+    private void apply(Journal journal) throws Exception {
         if (journal.rollback()) {
             switchTo(journal.target(), journal.previous());
             finish(journal.previous());
@@ -129,7 +149,8 @@ class ReleaseStore {
         } catch (RolloutFailure failure) {
             // Record the decision before the API call, including on the very first rollout.
             save(pending, new Journal(journal.previous(), journal.target(), true));
-            System.err.println("Rolling back " + journal.target().release() + ": " + failure.getMessage());
+            System.err.printf("rollback: Rollout of %s failed (%s). Restoring %s%n",
+                    journal.target().release(), failure.getMessage(), journal.previous().release());
             switchTo(journal.target(), journal.previous());
             finish(journal.previous());
             throw failure;
@@ -147,7 +168,19 @@ class ReleaseStore {
     }
 
     private void finish(Release target) throws IOException {
+        System.out.println(target.bootstrap()
+                ? "publish: Restoring the empty installation and removing the public dump"
+                : "publish: Making the dump for release " + target.release() + " available for download");
         publish(target);
+        clearJournal();
+        if (target.bootstrap()) {
+            System.out.println("publish: Empty installation restored. No dump is published");
+        } else {
+            System.out.printf("publish: Release %s is live | download=/dumps/entityfacts.ndjson.gz%n", target.release());
+        }
+    }
+
+    private void clearJournal() throws IOException {
         Files.delete(pending);
         syncDir(root);
     }
@@ -168,27 +201,33 @@ class ReleaseStore {
             }
             save(published, target);
         }
-        System.out.printf("Published state: %s %s%n", target.release(), target.image());
     }
 
     void prune(int days) throws Exception {
         if (days < 0) throw new IllegalArgumentException("Negative retention period");
-        if (days == 0) return;
+        if (days == 0) {
+            System.out.println("cleanup: Archive retention is disabled");
+            return;
+        }
         if (Files.exists(pending)) throw new IOException("Cannot prune during publication");
         String active = current().release();
         Instant cutoff = Instant.now().minus(days, ChronoUnit.DAYS);
+        System.out.printf("cleanup: Checking for inactive archives older than %d days%n", days);
+        int removed = 0;
         try (var entries = Files.newDirectoryStream(releases)) {
             for (Path dir : entries) {
                 String id = dir.getFileName().toString();
                 if (!id.matches("[0-9]{8}-[0-9]{6}-[0-9a-f]{12}") || id.equals(active)
                         || !Files.isDirectory(dir, LinkOption.NOFOLLOW_LINKS)
                         || !Files.getLastModifiedTime(dir).toInstant().isBefore(cutoff)) continue;
-                System.out.println("Expiring archive " + id);
                 // walk does not follow symbolic links. Delete only generated release directories.
                 try (var paths = Files.walk(dir)) {
                     for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) Files.delete(path);
                 }
+                removed++;
+                System.out.println("cleanup: Deleted expired archive " + id);
             }
         }
+        System.out.println("cleanup: Completed | archives deleted=" + removed);
     }
 }
