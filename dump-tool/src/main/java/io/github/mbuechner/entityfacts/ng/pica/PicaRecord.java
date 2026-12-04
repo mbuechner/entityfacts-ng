@@ -16,9 +16,10 @@ import java.util.List;
  * @param raw original record text with its transport framing removed
  * @param type first two characters of {@code 002@ $0}, for example {@code Tp} for {@code Tp3}
  * @param gndId identifier from {@code 007K $0}, possibly absent or empty
+ * @param redirectOrDeletion whether any {@code 008@ $a} equals {@code zu} or {@code zd}
  * @param events field and subfield events in source order for mapping, or an empty list for raw PICA selection
  */
-public record PicaRecord(String raw, String type, String gndId, List<Event> events) {
+public record PicaRecord(String raw, String type, String gndId, boolean redirectOrDeletion, List<Event> events) {
     /**
      * Checks whether Entity Facts has a mapping for this type. The person mapping also handles families.
      *

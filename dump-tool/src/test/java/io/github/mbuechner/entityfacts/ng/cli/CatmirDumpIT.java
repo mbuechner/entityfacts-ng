@@ -56,7 +56,10 @@ class CatmirDumpIT {
         // Local fixtures start with a field separator. CATMIR starts directly with a field tag.
         String organisation = record(ORGANISATION).substring(1) + "050G \u001fbBücherei\nLesesaal\u001e";
         String place = record(PLACE).substring(1);
-        byte[] response = (EXCLUDED.substring(1) + '\n' + organisation + '\n' + place + '\n').getBytes(UTF_8);
+        String redirect = record(FAMILY).substring(1) + "008@ \u001fazu\u001e";
+        String deletion = record(EVENT).substring(1) + "008@ \u001fazd\u001e";
+        byte[] response = (String.join("\n", EXCLUDED.substring(1), redirect, organisation, deletion, place)
+                + '\n').getBytes(UTF_8);
         var requests = new AtomicInteger();
         var request = new AtomicReference<String>();
         server.createContext("/records", exchange -> {
@@ -72,7 +75,7 @@ class CatmirDumpIT {
         var download = runIn(directory.resolve("jobs/download"), "--catmir-url", baseUrl + "/records");
         assertEquals(0, download.exit(), download.log());
         assertEquals("GET /records?expansion=offline", request.get());
-        assertTrue(download.log().contains("Written 2 | PICA 3 read"), download.log());
+        assertTrue(download.log().contains("Written 2 | PICA 5 read"), download.log());
         assertTrue(download.log().contains("CATMIR identity (" + response.length + " HTTP bytes)"), download.log());
         var gzipSetting = Files.readAllLines(directory.resolve("jobs/download/.env"), UTF_8).stream()
                 .filter(line -> line.startsWith("GZIP_LEVEL=")).findFirst().orElseThrow();
@@ -102,6 +105,8 @@ class CatmirDumpIT {
             assertEquals(dumpedLines.getFirst(), reader.getAsString(ORGANISATION));
             assertEquals(dumpedLines.getLast(), reader.getAsString(PLACE));
             assertNull(reader.getAsString("123"));
+            assertNull(reader.getAsString(FAMILY));
+            assertNull(reader.getAsString(EVENT));
         }
         assertEquals(1, requests.get());
         assertArrayEquals(savedDump, Files.readAllBytes(dump));

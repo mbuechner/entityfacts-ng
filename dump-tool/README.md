@@ -5,7 +5,7 @@ Project development assisted by OpenAI Codex (GPT-6).
 -->
 # GND exportieren
 
-Ein Java-25-JAR übernimmt alle drei Jobs. Der Download filtert PICA+ nach Personen und Familien (`Tp`), Geografika (`Tg`), Körperschaften (`Tb`) und Veranstaltungen (`Tf`). Der Exporter erzeugt pro Treffer eine JSON-LD-Zeile. Der Indexer speichert jede Zeile unter ihrer GND-ID.
+Ein Java-25-JAR übernimmt alle drei Jobs. Der Download filtert PICA+ nach Personen und Familien (`Tp`), Geografika (`Tg`), Körperschaften (`Tb`) und Veranstaltungen (`Tf`). Steht in `008@ $a` der Wert `zu` oder `zd`, überspringen Download und JSON-LD-Export den gesamten Satz. Der Indexer speichert jede ausgegebene JSON-LD-Zeile unter ihrer GND-ID.
 
 ## Schnellprobe
 
@@ -82,4 +82,4 @@ Die Kommandozeile hat Vorrang, danach folgen direkte Prozessvariablen, die unter
 
 Der Splitter wählt anhand von PICA `002@` das Metamorph-Mapping. MySQL ergänzt LOD-Links, SQLite speichert Antworten von Wikimedia Commons inklusive Negativtreffern über mehrere Läufe. Der nächste Job kann nach einem Abbruch mit demselben Cache weiterarbeiten. `--offline` verwendet leere Anreicherungsantworten. [Splitter](src/main/resources/gnd_type_splitter.xml) · [Mapping-Regeln](src/main/resources/v1)
 
-Der Indexer übernimmt die UTF-8-Zeile ohne Zeilentrenner. Unter `<GND-ID>` liegt das JSON-LD, unter `etag:<GND-ID>` dessen SHA-256. Bei mehrfacher ID gewinnt die letzte passende Zeile. Auch Umlenksätze lassen sich über `describedBy.@id` zuordnen. [HTTP-Semantik](../service/README.md)
+Der Indexer übernimmt die UTF-8-Zeile ohne Zeilentrenner. Unter `<GND-ID>` liegt das JSON-LD, unter `etag:<GND-ID>` dessen SHA-256. Bei mehrfacher ID gewinnt die letzte passende Zeile. Um einen früheren Dump um Umlenkungen und Löschungen zu bereinigen, den JSON-LD-Export aus PICA und anschließend den Indexaufbau erneut ausführen. [HTTP-Semantik](../service/README.md)

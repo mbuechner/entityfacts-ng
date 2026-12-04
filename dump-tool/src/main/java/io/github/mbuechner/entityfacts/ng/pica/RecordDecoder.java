@@ -14,7 +14,7 @@ import org.metafacture.javaintegration.EventList;
 /**
  * Adapts the Metafacture PICA+ decoder to the dump's per-record input and batch processing.
  * A dump reuses a decoder sequentially. Mapping needs a separate event list per record;
- * the raw selection only needs the type and GND identifier.
+ * the raw selection only needs the type, GND identifier and exclusion status.
  */
 public final class RecordDecoder {
     // A conventional raw export never needs the event parser.
@@ -68,6 +68,7 @@ public final class RecordDecoder {
         String field = null;
         String type = null;
         String gndId = null;
+        boolean redirectOrDeletion = false;
         var events = sink.getEvents();
         for (var event : events) {
             switch (event.getType()) {
@@ -80,6 +81,9 @@ public final class RecordDecoder {
                         } else if ("007K".equals(field)) {
                             gndId = event.getValue();
                         }
+                    } else if ("a".equals(event.getName()) && ("008@".equals(field)
+                            || field != null && field.startsWith("008@/"))) {
+                        redirectOrDeletion |= isRedirectOrDeletion(event.getValue());
                     }
                 }
                 default -> { }
@@ -88,13 +92,18 @@ public final class RecordDecoder {
         if (type == null || type.length() < 2) {
             throw new IllegalArgumentException("Missing or short PICA record type (002@ $0)");
         }
-        return new PicaRecord(raw, type.substring(0, 2), gndId, selectionOnly ? List.of() : events);
+        return new PicaRecord(raw, type.substring(0, 2), gndId, redirectOrDeletion, selectionOnly ? List.of() : events);
+    }
+
+    private static boolean isRedirectOrDeletion(String code) {
+        return "zu".equals(code) || "zd".equals(code);
     }
 
     // Null delegates unusual serialization and missing/invalid mandatory fields to Metafacture.
     private static PicaRecord readSelection(String raw, String record) {
         if (record.indexOf('\n') >= 0 || record.indexOf('\u001d') >= 0) return null;
         boolean hasInternalId = false;
+        boolean redirectOrDeletion = false;
         String type = null;
         String gndId = null;
         int start = 0;
@@ -106,11 +115,12 @@ public final class RecordDecoder {
                 if (first < '0' || first > '9') return null; // Field names may be indented.
                 if (record.startsWith("003@ \u001f0", start)) hasInternalId = true;
                 boolean typeField = record.startsWith("002@", start);
-                if (typeField || record.startsWith("007K", start)) {
+                boolean statusField = record.startsWith("008@", start);
+                if (typeField || statusField || record.startsWith("007K", start)) {
                     if (!record.startsWith(" \u001f", start + 4)) return null;
-                    // Field and subfield repetitions are legal. The last $0 wins, and an
-                    // embedded tag name in a subfield value must never act as a new field.
-                    int marker = record.indexOf("\u001f0", start + 5, end);
+                    // The last $0 wins for metadata. Any matching 008@ $a excludes the record.
+                    String subfield = statusField ? "\u001fa" : "\u001f0";
+                    int marker = record.indexOf(subfield, start + 5, end);
                     while (marker >= 0) {
                         int value = marker + 2;
                         int next = record.indexOf('\u001f', value, end);
@@ -118,15 +128,19 @@ public final class RecordDecoder {
                         if (typeField) {
                             if (valueEnd - value < 2) return null;
                             type = record.substring(value, value + 2);
+                        } else if (statusField) {
+                            if (valueEnd - value == 2) {
+                                redirectOrDeletion |= isRedirectOrDeletion(record.substring(value, valueEnd));
+                            }
                         } else {
                             gndId = record.substring(value, valueEnd);
                         }
-                        marker = next < 0 ? -1 : record.indexOf("\u001f0", next, end);
+                        marker = next < 0 ? -1 : record.indexOf(subfield, next, end);
                     }
                 }
             }
             start = end + 1;
         }
-        return hasInternalId && type != null ? new PicaRecord(raw, type, gndId, List.of()) : null;
+        return hasInternalId && type != null ? new PicaRecord(raw, type, gndId, redirectOrDeletion, List.of()) : null;
     }
 }

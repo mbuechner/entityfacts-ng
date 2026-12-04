@@ -73,13 +73,17 @@ class ExecutableJarIT {
     }
 
     @Test
-    void indexesCustomDocumentUrlsAndRedirectsInAnIndependentJob() throws Exception {
+    void indexesCustomDocumentUrlsOfActiveRecordsInAnIndependentJob() throws Exception {
         String base = "https://records.example:8443/catalog/facts";
-        String redirect = "\u001e002@ \u001f0Tp\u001e003@ \u001f0123\u001e007K \u001fagnd\u001f0123\u001e";
-        writeInput(List.of(record(ORGANISATION), redirect));
-        var mapped = run("--offline", "--base-url", base, "--output", "records.ndjson");
+        String withoutEntityUri = "\u001e002@ \u001f0Tp\u001e003@ \u001f0123\u001e007K \u001fagnd\u001f0123\u001e";
+        String redirect = record(FAMILY) + "008@ \u001fazu\u001e";
+        String deletion = record(EVENT) + "008@ \u001fazd\u001e";
+        writeInput(List.of(redirect, record(ORGANISATION), deletion, withoutEntityUri));
+        var mapped = run("--offline", "--base-url", base, "--output", "records.ndjson",
+                "--ids", String.join(",", FAMILY, ORGANISATION, EVENT, "123"), "--num-records", "2");
         assertEquals(0, mapped.exit(), mapped.errors());
         var lines = Files.readAllLines(directory.resolve("records.ndjson"));
+        assertEquals(2, lines.size());
         var first = JSON.readTree(lines.get(0));
         assertEquals("https://d-nb.info/gnd/" + ORGANISATION, first.required("@id").asString());
         assertEquals("https://creativecommons.org/publicdomain/zero/1.0/", first.at("/describedBy/license").asString());

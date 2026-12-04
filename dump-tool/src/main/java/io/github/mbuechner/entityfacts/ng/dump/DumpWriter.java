@@ -336,7 +336,7 @@ public final class DumpWriter {
                 } catch (RuntimeException | IOException e) {
                     throw new IOException("PICA+ record " + recordNumber + ": " + e.getMessage(), e);
                 }
-                if (!record.supported()) continue;
+                if (record.redirectOrDeletion() || !record.supported()) continue;
                 String id = record.gndId();
                 boolean hasId = id != null && !id.isEmpty();
                 if (options.format != Format.PICA && !hasId) continue;
