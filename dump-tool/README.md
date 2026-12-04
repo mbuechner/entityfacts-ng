@@ -92,4 +92,6 @@ Die Kommandozeile hat Vorrang, danach folgen direkte Prozessvariablen, die unter
 
 Der Splitter wählt anhand von PICA `002@` das Metamorph-Mapping. MySQL ergänzt LOD-Links, SQLite speichert Antworten von Wikimedia Commons inklusive Negativtreffern über mehrere Läufe. Der nächste Job kann nach einem Abbruch mit demselben Cache weiterarbeiten. `--offline` verwendet leere Anreicherungsantworten. [Splitter](src/main/resources/gnd_type_splitter.xml) · [Mapping-Regeln](src/main/resources/v1)
 
+Bei mehreren Fotos pro GND-ID prüft der Exporter nur die erste nichtleere Bild-URL in der Sortierreihenfolge der LOD-Datenbank. Liefert Wikimedia Commons dafür einen nichtleeren Lizenzcode (`extmetadata.License`), erscheint das Foto als einzelnes `depiction`-Objekt. Fehlt der Code, entfällt `depiction` auch dann, wenn eine `LicenseUrl` vorliegt oder ein späteres Foto einen Code hat.
+
 Der Indexer übernimmt die UTF-8-Zeile ohne Zeilentrenner. Unter `<GND-ID>` liegt das JSON-LD, unter `etag:<GND-ID>` dessen SHA-256. Bei mehrfacher ID gewinnt die letzte passende Zeile. Um einen früheren Dump um Umlenkungen und Löschungen zu bereinigen, den JSON-LD-Export aus PICA und anschließend den Indexaufbau erneut ausführen. [HTTP-Semantik](../service/README.md)

@@ -48,6 +48,7 @@ public final class MysqlLinks implements BatchEnrichment.LodLookup {
                        sources.idstr, sources.collection, sources.sourcename, sources.iconurl
                 FROM facts JOIN sources ON facts.datasource = sources.idstr
                 WHERE facts.relation IN (205, 227, 330) AND facts.gndid IN (%s)
+                ORDER BY facts.gndid, facts.relation, facts.content
                 """.formatted(String.join(",", Collections.nCopies(gndIds.size(), "?")));
         var links = new ArrayList<BatchEnrichment.Link>();
         try (var statement = connection.prepareStatement(query)) {

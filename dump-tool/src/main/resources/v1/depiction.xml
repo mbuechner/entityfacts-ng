@@ -8,7 +8,12 @@ Project development assisted by OpenAI Codex (GPT-6).
 <!-- include file for depiction. 
      refactored to be used both for people and organisations Karaca Kocer, Jan. 2016 -->
 <rules xmlns="http://www.culturegraph.org/metamorph">
-	<entity name="depiction" sameEntity="true">
+	<entity name="depiction" flushWith="record">
+        <if>
+            <data source="depiction.license">
+                <equals string="ok" />
+            </data>
+        </if>
 
 		<data name="@id" source="depiction.image" />
         

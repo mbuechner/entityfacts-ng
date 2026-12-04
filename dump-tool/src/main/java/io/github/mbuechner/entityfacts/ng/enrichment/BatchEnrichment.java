@@ -9,6 +9,7 @@ import java.io.IOException;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -83,7 +84,7 @@ public final class BatchEnrichment {
     /**
      * Completes the lookups before returning. Calling a returned consumer emits
      * {@code seeAlso} and {@code depiction} entities into the current record's receiver.
-     * Image links with no available metadata still produce a depiction with missing-status fields.
+     * The mapping publishes the selected image only when Commons supplies a nonblank license code.
      * @param gndIds GND identifiers in the batch, possibly repeated
      * @return event emitters keyed by GND identifier, omitting records without a nonblank target
      * @throws SQLException if the LOD lookup fails
@@ -97,14 +98,17 @@ public final class BatchEnrichment {
         }
         var records = new HashMap<String, List<Link>>();
         var images = new LinkedHashSet<String>();
+        var recordsWithImage = new HashSet<String>();
         for (Link link : lod.find(gndIds.stream().distinct().toList())) {
             if (link.url() == null || link.url().isBlank()) {
                 continue;
             }
-            records.computeIfAbsent(link.gndId(), ignored -> new ArrayList<>()).add(link);
             if (link.relation() == FOAF_IMAGE) {
+                // Keep the first image in lookup order, including when Commons has no metadata for it.
+                if (!recordsWithImage.add(link.gndId())) continue;
                 images.add(link.url());
             }
+            records.computeIfAbsent(link.gndId(), ignored -> new ArrayList<>()).add(link);
         }
         Map<String, Map<String, String>> metadata = images.isEmpty() ? Map.of() : commons.find(List.copyOf(images));
         var result = new HashMap<String, Consumer<StreamReceiver>>();

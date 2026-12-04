@@ -115,6 +115,68 @@ class DumpWriterExamplesTest {
     }
 
     @Test
+    void selectsOnlyTheFirstImageAndKeepsLaterLinksForTheSamePerson() throws Exception {
+        String person = "1021158194";
+        String base = "https://commons.wikimedia.org/wiki/Special:FilePath/";
+        String portrait = base + "Poul%20Pilgaard%20Johnsen%20by%20Christian%20Ursilva.jpg";
+        String otherPhoto = base + "Poul%20Pilgaard%20Johnsen.jpg";
+        String authority = "https://example.org/authority/" + person;
+        var links = List.of(new BatchEnrichment.Link(person, 205, portrait, null, null, null, null),
+                new BatchEnrichment.Link(person, 205, otherPhoto, null, null, null, null),
+                new BatchEnrichment.Link(person, 330, authority, "TEST", null, null, null));
+        var enrichment = new BatchEnrichment(ids -> links, urls -> {
+            assertEquals(List.of(portrait), urls);
+            return Map.of(portrait, Map.of("Artist", "Christian Ursilva from København, Danmark",
+                    "License", "cc-by-sa-4.0", "LicenseUrl", "https://creativecommons.org/licenses/by-sa/4.0/"));
+        });
+        String pica = "002@ $0Tp|003@ $01021158194|007K $agnd$01021158194|"
+                .replace('$', '\u001f').replace('|', '\u001e');
+        var output = new StringWriter();
+        var settings = new DumpWriter.Settings(DumpWriter.Format.NDJSON, "de", 1, Set.of(), 1, true);
+        DumpWriter.write(List.of(pica).iterator()::next, output, settings, enrichment);
+
+        JsonNode result = JSON.readTree(output.toString());
+        assertEquals(portrait, result.at("/depiction/@id").asString());
+        assertEquals("Christian Ursilva from København, Danmark", result.at("/depiction/creator/0").asString());
+        assertEquals("https://creativecommons.org/licenses/by-sa/4.0/", result.at("/depiction/license/0/@id").asString());
+        assertEquals(authority, result.at("/sameAs/0/@id").asString());
+    }
+
+    @Test
+    void omitsTheFirstImageWithoutACommonsLicenseCodeEvenWhenAnotherImageIsLicensed() throws Exception {
+        String base = "https://commons.wikimedia.org/wiki/Special:FilePath/";
+        String image = base + "EnglebertFisen.jpg";
+        String second = base + "Second.jpg";
+        String missing = base + "Dirk%20Ploenissen.jpg";
+        String empty = base + "Empty.jpg";
+        String whitespace = base + "Whitespace.jpg";
+        var links = List.of(new BatchEnrichment.Link(PERSON, 205, image, null, null, null, null),
+                new BatchEnrichment.Link(PERSON, 205, second, null, null, null, null),
+                new BatchEnrichment.Link(PLACE, 205, missing, null, null, null, null),
+                new BatchEnrichment.Link(ORGANISATION, 205, empty, null, null, null, null),
+                new BatchEnrichment.Link(EVENT, 205, whitespace, null, null, null, null));
+        String license = "http://artlibre.org/licence/lal/en";
+        var metadata = Map.of(image, Map.of("Artist", "Englebert Fisen", "LicenseUrl", license),
+                second, Map.of("License", "pd"),
+                empty, Map.of("License", "", "LicenseUrl", license),
+                whitespace, Map.of("License", "  ", "LicenseUrl", license));
+        var enrichment = new BatchEnrichment(ids -> links, urls -> {
+            assertEquals(List.of(image, missing, empty, whitespace), urls);
+            return urls.stream().filter(metadata::containsKey).collect(Collectors.toMap(url -> url, metadata::get));
+        });
+        var records = List.of(record(PERSON), record(PLACE), record(ORGANISATION), record(EVENT));
+        var settings = new DumpWriter.Settings(DumpWriter.Format.NDJSON, "de", records.size(), Set.of(), records.size(), true);
+        var output = new StringWriter();
+        DumpWriter.write(records.iterator()::next, output, settings, enrichment);
+
+        var result = output.toString().lines().map(JSON::readTree).toList();
+        assertEquals(records.size(), result.size());
+        for (var row : result) {
+            assertFalse(row.has("depiction"), row.required("@id").asString());
+        }
+    }
+
+    @Test
     void emitsPlainTextFromCommonsArtistAndCredit() throws Exception {
         String image = "https://commons.wikimedia.org/wiki/Special:FilePath/Portrait.jpg";
         var link = new BatchEnrichment.Link(PERSON, 205, image, null, null, null, null);
