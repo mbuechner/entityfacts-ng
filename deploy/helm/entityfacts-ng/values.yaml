@@ -56,10 +56,15 @@ refresh:
     sparkey: ""
   storage:
     cache:
-      size: 20Gi
+      # New claims start at this size. Upgrades keep the live request.
+      initialSize: 5Gi
+      # Optional explicit size, for example to expand a claim.
+      size: ""
       storageClassName: ""
     dumps:
-      size: 80Gi
+      initialSize: 20Gi
+      # Same override as for the cache. An existingClaim is managed separately.
+      size: ""
       storageClassName: ""
       # Use an RWX-capable storage class when service replicas and jobs can run on different nodes.
       # ReadWriteOnce is supported on a single node.

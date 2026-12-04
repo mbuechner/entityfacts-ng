@@ -127,11 +127,28 @@ Ein `helm upgrade daily "$chart" -n entityfacts-ng -f release-values.yaml` zwisc
 
 | Ressource | Richtwert und Voraussetzung |
 |---|---|
-| SQLite-PVC | 20 GiB, RWO. Das ganze Verzeichnis inklusive `-wal` und `-shm` sichern. Das Dateisystem muss SQLite-WAL unterstützen. |
-| Dump-PVC | 80 GiB, RWX bei mehreren Nodes. Hardlinks, atomares Rename, Verzeichnis-fsync und nodeübergreifende Dateisperren sind erforderlich. Der Runner braucht Schreibrechte, der Dienst Leserechte über die Volume-Gruppe. |
+| SQLite-PVC | 5 GiB, RWO. Das ganze Verzeichnis inklusive `-wal` und `-shm` sichern. Das Dateisystem muss SQLite-WAL unterstützen. |
+| Dump-PVC | 20 GiB, RWX bei mehreren Nodes. Hardlinks, atomares Rename, Verzeichnis-fsync und nodeübergreifende Dateisperren sind erforderlich. Der Runner braucht Schreibrechte, der Dienst Leserechte über die Volume-Gruppe. |
 | Runner und Builder | Standard je Pod 30 GiB angeforderter bzw. 40 GiB maximaler Ephemeralspeicher. Platz für Indexpaar, externe Indexsortierung, Build-Layer, Registry und zusätzliche Rollout-Replikate einplanen. |
 | Zeitbudget | Upload 90 min, Build 120 min, Kandidat 20 min, Rollout 30 min, gesamter Job 22 h. Das Lesen der Vergleichszeile zählt zur Joblaufzeit vor dem Kandidatentest. |
 | Aufbewahrung | `refresh.retentionDays` löscht standardmäßig nach 7 Tagen inaktive Archive. `0` schaltet das Aufräumen aus. Die Registry muss Rollback-Digests mindestens ebenso lange halten. Für längere Aufbewahrung Dump sichern und Digest markieren, etwa mit `oc tag ef-daily@sha256:<digest> ef-daily:keep-<release>`. |
+
+**PVCs für eine Neuinstallation.** Beim Vollstand vom 3. Dezember 2026 belegte ein gzip-Dump **1,29 GiB**, der SQLite-Cache nach dem Lauf **0,91 GiB**. Bei einem Lauf pro Tag und sieben Tagen Aufbewahrung sind sieben Archive plus ein laufender Export rund **10,3 GiB**. Der öffentliche Download ist ein Hardlink. Zusätzliche Läufe innerhalb der Frist brauchen Platz für weitere Dumps. Der Sparkey-Index (5,61 GiB) entsteht im temporären Pod-Speicher und landet im Service-Image.
+
+Mit den neuen Standardwerten bleiben rund 10 GiB für weitere Dumps und rund 4 GiB für Cachewachstum und die SQLite-WAL-Datei. Deren Spitze ist noch nicht gemessen.
+
+**Upgrade von 0.4.0.** Bei einem Helm-Upgrade mit Clusterzugriff behält das Chart die angeforderte Größe vorhandener PVCs bei. Die früheren Standard-Claims bleiben damit bei 20 GiB für SQLite und 80 GiB für Dumps. `refresh.storage.cache.initialSize` und `refresh.storage.dumps.initialSize` gelten für neue Claims. Für eine Erweiterung weiterhin `size` setzen. Dafür muss die StorageClass Erweiterungen erlauben. Einen über `existingClaim` eingebundenen Dump-PVC verwaltet ihr separat. [PVC-Erweiterung in Kubernetes](https://kubernetes.io/docs/concepts/storage/persistent-volumes/#expanding-persistent-volumes-claims)
+
+Wer **0.4.0 neu installiert**, kann die kleineren Größen bereits in der YAML-Ansicht unter dem vorhandenen `refresh`-Block angeben.
+
+```yaml
+refresh:
+  storage:
+    cache:
+      size: 5Gi
+    dumps:
+      size: 20Gi
+```
 
 **Claim wechseln.** CronJob pausieren, manuelle Läufe aussetzen und das Journal abschließen. Den alten PVC schreibgeschützt neben den neuen mounten. `rsync -aH /source/ /target/` erhält Archiv-Hardlinks und Gruppenrechte. Mit `test /target/entityfacts.ndjson.gz -ef /target/releases/<release>/entityfacts.ndjson.gz` prüfen. Den neuen PVC als `refresh.storage.dumps.existingClaim` setzen, den Zugriffsmodus passend einstellen und das Upgrade mit `--dry-run=server` prüfen. Beim Umstieg `refresh.suspend=true` setzen, manuell testen und dann den Zeitplan wieder aktivieren. Ein bestehender RWO-Claim erlaubt nur Betrieb auf einem gemeinsamen Node.
 

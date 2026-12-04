@@ -15,6 +15,7 @@ import java.net.InetSocketAddress;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -70,6 +71,8 @@ class HelmUpgradeIT {
             assertTrue(bootstrap.contains("secretName: \"entityfacts-ng-download\""));
             assertTrue(bootstrap.contains("accessModes: [ReadWriteMany]"));
             assertTrue(bootstrap.contains("accessModes: [ReadWriteOnce]"));
+            assertStorageRequest(bootstrap, "ef-smoke-cache", "5Gi");
+            assertStorageRequest(bootstrap, "ef-smoke-dumps", "20Gi");
             assertMounts(bootstrap, "ef-smoke-dumps");
 
             // Exercise the first upgrade from the previous chart's release annotation.
@@ -89,7 +92,8 @@ class HelmUpgradeIT {
                                     "meta.helm.sh/release-name", "smoke", "meta.helm.sh/release-namespace", "default")),
                     "spec", Map.of("jobTemplate", Map.of("spec", Map.of("template", Map.of("spec",
                             Map.of("volumes", oldVolumes)))))));
-            documents.put(CLAIMS + "ef-smoke-dumps", claim("ef-smoke-dumps", "ReadWriteOnce", true));
+            documents.put(CLAIMS + "ef-smoke-cache", claim("ef-smoke-cache", "ReadWriteOnce", "20Gi", true));
+            documents.put(CLAIMS + "ef-smoke-dumps", claim("ef-smoke-dumps", "ReadWriteOnce", "80Gi", true));
             assertTrue(render(true, false).contains("migrate to an RWX PVC"));
             for (boolean hpa : List.of(true, false)) {
                 String upgraded = render(hpa, true, "refresh.storage.dumps.accessMode=ReadWriteOnce");
@@ -102,11 +106,20 @@ class HelmUpgradeIT {
                 assertTrue(upgraded.contains("secretName: \"legacy-download\""));
                 assertTrue(upgraded.contains("volumeName: ef-smoke-dumps-data"));
                 assertTrue(upgraded.contains("storageClassName: legacy"));
+                assertStorageRequest(upgraded, "ef-smoke-cache", "20Gi");
+                assertStorageRequest(upgraded, "ef-smoke-dumps", "80Gi");
                 assertMounts(upgraded, "ef-smoke-dumps");
             }
-            documents.put(CLAIMS + "shared-dumps", claim("shared-dumps", "ReadWriteMany", false));
-            String migrated = render(true, true, "refresh.storage.dumps.existingClaim=shared-dumps");
+            String expanded = render(true, true, "refresh.storage.dumps.accessMode=ReadWriteOnce",
+                    "refresh.storage.cache.size=24576Mi", "refresh.storage.dumps.size=100Gi");
+            assertStorageRequest(expanded, "ef-smoke-cache", "24576Mi");
+            assertStorageRequest(expanded, "ef-smoke-dumps", "100Gi");
+
+            documents.put(CLAIMS + "shared-dumps", claim("shared-dumps", "ReadWriteMany", "120Gi", false));
+            String migrated = render(true, true, "refresh.storage.dumps.existingClaim=shared-dumps",
+                    "refresh.storage.dumps.size=100Gi");
             assertMounts(migrated, "shared-dumps");
+            assertStorageRequest(migrated, "ef-smoke-dumps", "80Gi");
             assertTrue(migrated.contains("volumeName: ef-smoke-dumps-data"));
             assertTrue(migrated.contains("helm.sh/resource-policy: keep"));
             assertFalse(migrated.contains("name: shared-dumps\n"), "external PVC rendered as a Helm resource");
@@ -118,7 +131,7 @@ class HelmUpgradeIT {
         }
     }
 
-    private static Map<String, Object> claim(String name, String mode, boolean chartOwned) {
+    private static Map<String, Object> claim(String name, String mode, String size, boolean chartOwned) {
         return Map.of("apiVersion", "v1", "kind", "PersistentVolumeClaim",
                 "metadata", Map.of("name", name, "namespace", "default",
                         "labels", chartOwned ? Map.of("app.kubernetes.io/managed-by", "Helm") : Map.of(),
@@ -126,7 +139,17 @@ class HelmUpgradeIT {
                         ? Map.of("meta.helm.sh/release-name", "smoke", "meta.helm.sh/release-namespace", "default")
                         : Map.of()),
                 "spec", Map.of("accessModes", List.of(mode), "storageClassName", "legacy", "volumeName", name + "-data",
-                        "resources", Map.of("requests", Map.of("storage", "80Gi"))));
+                        "resources", Map.of("requests", Map.of("storage", size))));
+    }
+
+    private static void assertStorageRequest(String rendered, String name, String expected) {
+        var requests = Arrays.stream(rendered.split("(?m)^---$"))
+                .filter(doc -> doc.contains("\nkind: PersistentVolumeClaim\n") && doc.contains("\n  name: " + name + "\n"))
+                .flatMap(String::lines)
+                .filter(line -> line.startsWith("      storage: "))
+                .map(line -> line.strip().replace("\"", ""))
+                .toList();
+        assertEquals(List.of("storage: " + expected), requests, "Storage request for PVC " + name);
     }
 
     private static void assertMounts(String rendered, String claimName) {

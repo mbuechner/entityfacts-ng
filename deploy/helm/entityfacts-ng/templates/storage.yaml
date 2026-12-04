@@ -3,20 +3,23 @@ SPDX-License-Identifier: Apache-2.0
 Project contact: Michael Büchner, Deutsche Digitale Bibliothek (https://github.com/mbuechner)
 Project development assisted by OpenAI Codex (GPT-6).
 */ -}}
+{{- $cache := .Values.refresh.storage.cache }}
+{{- $cacheName := printf "ef-%s-cache" .Release.Name }}
+{{- $existingCache := lookup "v1" "PersistentVolumeClaim" .Release.Namespace $cacheName }}
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
-  name: ef-{{ .Release.Name }}-cache
+  name: {{ $cacheName }}
   labels:
     {{- include "entityfacts-ng.labels" . | nindent 4 }}
 spec:
   accessModes: [ReadWriteOnce]
-  {{- with .Values.refresh.storage.cache.storageClassName }}
+  {{- with $cache.storageClassName }}
   storageClassName: {{ . | quote }}
   {{- end }}
   resources:
     requests:
-      storage: {{ .Values.refresh.storage.cache.size | quote }}
+      storage: {{ coalesce $cache.size (dig "spec" "resources" "requests" "storage" "" $existingCache) $cache.initialSize | quote }}
 
 {{- $dumps := .Values.refresh.storage.dumps }}
 {{- $mode := default "ReadWriteMany" $dumps.accessMode }}
@@ -55,7 +58,9 @@ spec:
       {{- if and $dumps.storageClassName (ne $dumps.storageClassName $spec.storageClassName) }}
         {{- fail "A bound dump PVC cannot change storage class. Migrate to a new PVC using refresh.storage.dumps.existingClaim." }}
       {{- end }}
-      {{- $_ := set $spec.resources.requests "storage" $dumps.size }}
+      {{- with $dumps.size }}
+        {{- $_ := set $spec.resources.requests "storage" . }}
+      {{- end }}
     {{- end }}
     {{- toYaml $spec | nindent 2 }}
   {{- else }}
@@ -65,6 +70,6 @@ spec:
   {{- end }}
   resources:
     requests:
-      storage: {{ $dumps.size | quote }}
+      storage: {{ coalesce $dumps.size $dumps.initialSize | quote }}
   {{- end }}
 {{- end }}
