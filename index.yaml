@@ -1,8 +1,28 @@
 apiVersion: v1
 entries:
   entityfacts-ng:
+  - annotations:
+      mbuechner.github.io/source-revision: 7e3c99fd8b04412bae4dc067b7ce00311fd50387
+    apiVersion: v2
+    appVersion: 6.0.0
+    created: "2026-12-04T13:38:50.068357389Z"
+    description: Daily GND data publication and read-only Entity Facts JSON-LD service
+      for OpenShift
+    digest: 9ec331a790d9030f90d382519ce6481ba5af93ed173ea868ac7de8760fa1e0c6
+    home: https://github.com/mbuechner/entityfacts-ng
+    kubeVersion: '>=1.27.0-0'
+    maintainers:
+    - name: Michael Büchner
+      url: https://github.com/mbuechner
+    name: entityfacts-ng
+    sources:
+    - https://github.com/mbuechner/entityfacts-ng.git
+    type: application
+    urls:
+    - entityfacts-ng-0.4.1.tgz
+    version: 0.4.1
   - apiVersion: v2
-    created: "2026-12-04T08:23:11.106904337Z"
+    created: "2026-12-04T13:38:50.067541591Z"
     description: Daily GND data publication and read-only Entity Facts JSON-LD service
       for OpenShift
     digest: 5c1efb54a815ea0607f6084ca06ea6a71ee5350a7f76a22a44aff8724580bc2b
@@ -14,6 +34,6 @@ entries:
     name: entityfacts-ng
     type: application
     urls:
-    - https://mbuechner.github.io/entityfacts-ng/entityfacts-ng-0.4.0.tgz
+    - entityfacts-ng-0.4.0.tgz
     version: 0.4.0
-generated: "2026-12-04T08:23:11.105608074Z"
+generated: "2026-12-04T13:38:50.066765973Z"
