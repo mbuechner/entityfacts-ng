@@ -446,7 +446,9 @@ Project development assisted by OpenAI Codex (GPT-6).
 				</if>
 				<call-macro name="get-id-from-field" field_name="028R.0" />
 				<call-macro name="name-from-028x" label="preferredName"	field_name="028R" />
-				<data name="relationship" source="028R.v" />
+				<entity name="relationship[]" flushWith="028R" reset="true" sameEntity="true">
+					<data source="028R.v" />
+				</entity>
 			</entity>
 		</entity>
     
@@ -459,7 +461,9 @@ Project development assisted by OpenAI Codex (GPT-6).
                 </if>
                 <call-macro name="get-id-from-field" field_name="028R.0" />
                 <call-macro name="name-from-028x" label="preferredName" field_name="028R" />
-                <data name="relationship" source="028R.v" />
+                <entity name="relationship[]" flushWith="028R" reset="true" sameEntity="true">
+                    <data source="028R.v" />
+                </entity>
             </entity>
         </entity>
 </rules>

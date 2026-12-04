@@ -13,10 +13,42 @@ import static io.github.mbuechner.entityfacts.ng.testing.DumpFixtures.*;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * Checks JSON event encoding and the state of a reused mapping pipeline after an enrichment
- * callback fails.
+ * Checks how the person mapping groups PICA fields, how its JSON events are encoded,
+ * and how the pipeline handles an enrichment failure.
  */
 class RecordTransformerTest {
+    @Test
+    void groupsRelationshipValuesWithinEachPicaField() throws Exception {
+        // The Johannes Maior field comes from GND 102488177. The other fields test independent relations.
+        String pica = """
+                002@ $0Tp
+                003@ $0102488177
+                007K $agnd$0102488177
+                028R $dJohannes$aMaior$4beza$vJoachimsthal; VD-16 Mitverf.$vVD-16 Mitverf.
+                028R $aFamily A$4bezf$vFirst$vSecond
+                028R $aPerson B$4rela$vSingle
+                028R $aFamily B$4bezf
+                028R $aPerson C$4beza
+                """;
+        var record = new RecordDecoder().decode(pica.replace('$', '\u001f').replace('\n', '\u001e'));
+        try (var transformer = new RecordTransformer("de", true)) {
+            var result = JSON.readTree(transformer.transform(record, receiver -> {}));
+            assertEquals(JSON.readTree("""
+                    [
+                      {"preferredName":"Johannes Maior","relationship":["Joachimsthal; VD-16 Mitverf.","VD-16 Mitverf."]},
+                      {"preferredName":"Person B","relationship":["Single"]},
+                      {"preferredName":"Person C"}
+                    ]
+                    """), result.required("relatedPerson"));
+            assertEquals(JSON.readTree("""
+                    [
+                      {"preferredName":"Family A","relationship":["First","Second"]},
+                      {"preferredName":"Family B"}
+                    ]
+                    """), result.required("familialRelationship"));
+        }
+    }
+
     @Test
     void retainsTheExactJsonEncodingAcrossRecords() {
         var encoder = new JsonRecordEncoder(false);

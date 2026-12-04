@@ -58,15 +58,15 @@
   "biographicalOrHistoricalInformation" : "1914-1918 patriotische Einstellung, später Distanzierung davon; Remigration in die Schweiz; Nobelpreis (Literatur) 1929",
   "relatedPerson" : [ {
     "@id" : "https://d-nb.info/gnd/116759305",
-    "relationship" : "Archivarin",
+    "relationship" : [ "Archivarin" ],
     "preferredName" : "Ida Herz"
   }, {
     "@id" : "https://d-nb.info/gnd/120271354",
-    "relationship" : "Sekretärin",
+    "relationship" : [ "Sekretärin" ],
     "preferredName" : "Hilde Reach"
   }, {
     "@id" : "https://d-nb.info/gnd/116117036",
-    "relationship" : "Sekretär",
+    "relationship" : [ "Sekretär" ],
     "preferredName" : "Konrad Kellen"
   }, {
     "@id" : "https://d-nb.info/gnd/118577182",
@@ -74,75 +74,75 @@
   } ],
   "familialRelationship" : [ {
     "@id" : "https://d-nb.info/gnd/11857714X",
-    "relationship" : "Ehefrau",
+    "relationship" : [ "Ehefrau" ],
     "preferredName" : "Katia Mann"
   }, {
     "@id" : "https://d-nb.info/gnd/118577123",
-    "relationship" : "Sohn",
+    "relationship" : [ "Sohn" ],
     "preferredName" : "Golo Mann"
   }, {
     "@id" : "https://d-nb.info/gnd/116733721",
-    "relationship" : "Tochter",
+    "relationship" : [ "Tochter" ],
     "preferredName" : "Monika Mann"
   }, {
     "@id" : "https://d-nb.info/gnd/119141612",
-    "relationship" : "Tochter",
+    "relationship" : [ "Tochter" ],
     "preferredName" : "Elisabeth Mann-Borgese"
   }, {
     "@id" : "https://d-nb.info/gnd/118577115",
-    "relationship" : "Sohn",
+    "relationship" : [ "Sohn" ],
     "preferredName" : "Michael Mann"
   }, {
     "@id" : "https://d-nb.info/gnd/137501102",
-    "relationship" : "Urenkel",
+    "relationship" : [ "Urenkel" ],
     "preferredName" : "Stefan Mann"
   }, {
     "@id" : "https://d-nb.info/gnd/116290706",
-    "relationship" : "Schwager",
+    "relationship" : [ "Schwager" ],
     "preferredName" : "Peter Pringsheim"
   }, {
     "@id" : "https://d-nb.info/gnd/118814117",
-    "relationship" : "Schwiegermutter",
+    "relationship" : [ "Schwiegermutter" ],
     "preferredName" : "Hedwig Pringsheim-Dohm"
   }, {
     "@id" : "https://d-nb.info/gnd/118577131",
-    "relationship" : "Bruder",
+    "relationship" : [ "Bruder" ],
     "preferredName" : "Heinrich Mann"
   }, {
     "@id" : "https://d-nb.info/gnd/11673356X",
-    "relationship" : "Bruder",
+    "relationship" : [ "Bruder" ],
     "preferredName" : "Viktor Mann"
   }, {
     "@id" : "https://d-nb.info/gnd/119007290",
-    "relationship" : "Mutter",
+    "relationship" : [ "Mutter" ],
     "preferredName" : "Julia Mann"
   }, {
     "@id" : "https://d-nb.info/gnd/1197329552",
-    "relationship" : "Schwester",
+    "relationship" : [ "Schwester" ],
     "preferredName" : "Julia Löhr"
   }, {
     "@id" : "https://d-nb.info/gnd/116736488",
-    "relationship" : "Enkel",
+    "relationship" : [ "Enkel" ],
     "preferredName" : "Frido Mann"
   }, {
     "@id" : "https://d-nb.info/gnd/118542850",
-    "relationship" : "Schwiegersohn",
+    "relationship" : [ "Schwiegersohn" ],
     "preferredName" : "Gustaf Gründgens"
   }, {
     "@id" : "https://d-nb.info/gnd/137103433",
-    "relationship" : "Vater",
+    "relationship" : [ "Vater" ],
     "preferredName" : "Heinrich Mann"
   }, {
     "@id" : "https://d-nb.info/gnd/118747436",
-    "relationship" : "Tochter",
+    "relationship" : [ "Tochter" ],
     "preferredName" : "Erika Mann"
   }, {
     "@id" : "https://d-nb.info/gnd/118577158",
-    "relationship" : "Sohn",
+    "relationship" : [ "Sohn" ],
     "preferredName" : "Klaus Mann"
   }, {
     "@id" : "https://d-nb.info/gnd/137103603",
-    "relationship" : "Schwester",
+    "relationship" : [ "Schwester" ],
     "preferredName" : "Carla Mann"
   } ],
   "depiction" : {
