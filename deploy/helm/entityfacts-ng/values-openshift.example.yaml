@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 # Project contact: Michael Büchner, Deutsche Digitale Bibliothek (https://github.com/mbuechner)
 # Project development assisted by OpenAI Codex (GPT-6).
-# Replace the placeholder digest with the published runner's digest.
 refresh:
-  image: "image-registry.openshift-image-registry.svc:5000/entityfacts-ng/entityfacts-ng-refresh@sha256:REPLACE_WITH_RUNNER_DIGEST"
+  # OpenShift builds the runner for each software version from the chart's Git source.
+  image: ""
   schedule: "15 1 * * *"
   timeZone: Europe/Berlin
   storage:

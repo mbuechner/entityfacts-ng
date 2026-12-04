@@ -35,9 +35,20 @@ probes:
     failureThreshold: 3
 
 refresh:
-  # Empty selects entityfacts-ng-refresh:6.0.0 in this project's internal registry.
-  # In production, set this to the published runner image with its digest.
+  # Empty builds the runner from Git in this OpenShift project.
+  # A full image reference selects a prebuilt runner and skips the source build.
   image: ""
+  runnerBuild:
+    # Optional Git mirror containing the same commit, or the same v<appVersion>
+    # tag when installing an unpackaged checkout. Empty uses Chart.yaml's first source.
+    gitURI: ""
+    # Optional source clone Secret in this namespace (for example for a private mirror).
+    sourceSecret: ""
+    # Maximum build duration. The pull check gets another five minutes for kubelet retries.
+    timeoutSeconds: 1800
+    # Override individual requests or limits for the Maven build. Requests default
+    # to 500m CPU, 512Mi memory and 2Gi disk. Limits are 2Gi memory and 6Gi disk.
+    resources: {}
   schedule: "0 1 * * *"
   timeZone: Etc/UTC
   suspend: false

@@ -24,45 +24,116 @@ import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-/** Exercise Helm's live lookup with the real CLI and an isolated API discovery endpoint. */
+/** Exercises chart upgrades with Helm, temporary chart metadata and an isolated API discovery endpoint. */
 class HelmUpgradeIT {
     private static final JsonMapper JSON = JsonMapper.builder().build();
+    private static final Path CHART = Path.of("../deploy/helm/entityfacts-ng");
     private static final String DEPLOYMENT = "/apis/apps/v1/namespaces/default/deployments/ef-smoke";
     private static final String CLAIMS = "/api/v1/namespaces/default/persistentvolumeclaims/";
     private static final String IMAGE = "example.invalid/service@sha256:" + "c".repeat(64);
     @TempDir Path temp;
 
     @Test
+    void runnerBuildFollowsThePackagedCommitAcrossUpgrades() throws Exception {
+        Path chart = temp.resolve("chart");
+        try (var files = Files.walk(CHART)) {
+            for (Path file : files.toList()) Files.copy(file, chart.resolve(CHART.relativize(file)));
+        }
+        Path metadata = chart.resolve("Chart.yaml");
+        String source = """
+                apiVersion: v2
+                name: entityfacts-ng
+                sources: ["https://git.example.org/catalog.git"]
+                version: 1.0.0
+                appVersion: "7.0.0"
+                """;
+        Files.writeString(metadata, source);
+        var command = new ArrayList<>(List.of("helm", "template", "smoke", chart.toString(), "--namespace", "catalog"));
+        String checkout = runHelm(command, true);
+        assertTrue(checkout.contains("deploy/runner/Containerfile.source"));
+        assertTrue(checkout.contains("https://git.example.org/catalog.git"));
+        assertTrue(checkout.contains("v7.0.0"));
+
+        String first = "a".repeat(40);
+        String second = "b".repeat(40);
+        String pin = "annotations:\n  mbuechner.github.io/source-revision: ";
+        Files.writeString(metadata, source + pin + first + "\n");
+        String install = runHelm(command, true);
+        String originalImage = cronJobImage(install);
+        assertTrue(originalImage.startsWith("image-registry.openshift-image-registry.svc:5000/catalog/ef-smoke:"));
+        assertTrue(install.contains(first));
+
+        // A chart-only update reuses the built runner. A different software commit selects a new image.
+        command.add("--is-upgrade");
+        Files.writeString(metadata, source.replace("1.0.0", "1.0.1") + pin + first + "\n");
+        assertEquals(originalImage, cronJobImage(runHelm(command, true)));
+        Files.writeString(metadata, source.replace("1.0.0", "1.0.1").replace("7.0.0", "7.0.1") + pin + second + "\n");
+        String upgrade = runHelm(command, true);
+        assertTrue(upgrade.contains(second));
+        assertFalse(upgrade.contains(first));
+        assertNotEquals(originalImage, cronJobImage(upgrade));
+
+        // Sites with their own prebuilt runner only need the daily service BuildConfig.
+        String mirror = "mirror.example.org/runner@sha256:" + "f".repeat(64);
+        command.addAll(List.of("--set-string", "refresh.image=" + mirror));
+        String overridden = runHelm(command, true);
+        assertEquals(mirror, cronJobImage(overridden));
+        assertFalse(overridden.contains("deploy/runner/Containerfile.source"));
+        assertTrue(overridden.contains("type: Binary"));
+    }
+
+    private static String cronJobImage(String manifests) {
+        return Arrays.stream(manifests.split("(?m)^---$"))
+                .filter(doc -> doc.contains("\nkind: CronJob\n"))
+                .flatMap(String::lines).map(String::strip)
+                .filter(line -> line.startsWith("image: "))
+                .map(line -> line.substring("image: ".length()).replace("\"", ""))
+                .findFirst().orElseThrow();
+    }
+
+    @Test
+    void retriesReuseAnActiveBuildAndRebuildAfterFailure() throws Exception {
+        Map<String, Object> documents = discovery();
+        try (var cluster = mockCluster(documents)) {
+            String initial = render(false, true);
+            String runner = cronJobImage(initial);
+            String tag = runner.substring(runner.lastIndexOf('/') + 1);
+            String builds = "/apis/build.openshift.io/v1/namespaces/default/";
+            String recipe = builds + "buildconfigs/ef-smoke-rb";
+            documents.put(recipe, Map.of("kind", "BuildConfig", "apiVersion", "build.openshift.io/v1",
+                    "metadata", Map.of("name", "ef-smoke-rb", "labels", Map.of("app.kubernetes.io/instance", "smoke")),
+                    "status", Map.of("lastVersion", 2),
+                    "spec", Map.of("output", Map.of("to", Map.of("name", tag)))));
+            String build = builds + "builds/ef-smoke-rb-2";
+            documents.put(build, buildWithPhase("Running"));
+            String retry = render(false, true);
+            assertFalse(retry.contains("dockerfilePath: deploy/runner/Containerfile.source"));
+            assertTrue(retry.contains("pre-upgrade"));
+            assertTrue(retry.contains("--help"));
+            assertEquals(runner, cronJobImage(retry));
+            assertTrue(render(false, false, "refresh.runnerBuild.gitURI=https://git.example.org/other.git")
+                    .contains("Another runner build is still in progress"));
+
+            documents.put(build, buildWithPhase("Failed"));
+            assertTrue(render(false, true).contains("dockerfilePath: deploy/runner/Containerfile.source"));
+            documents.put("/apis/image.openshift.io/v1/namespaces/default/imagestreamtags/" + tag,
+                    Map.of("kind", "ImageStreamTag", "apiVersion", "image.openshift.io/v1",
+                            "metadata", Map.of("name", tag), "image", Map.of("metadata", Map.of("name", "sha256:" + "f".repeat(64)))));
+            String cached = render(false, true);
+            assertFalse(cached.contains("dockerfilePath: deploy/runner/Containerfile.source"));
+            assertTrue(cached.contains("--help"));
+        }
+    }
+
+    private static Map<String, Object> buildWithPhase(String phase) {
+        return Map.of("kind", "Build", "apiVersion", "build.openshift.io/v1",
+                "metadata", Map.of("name", "ef-smoke-rb-2"), "status", Map.of("phase", phase));
+    }
+
+    @Test
     void bootstrapAndUpgradePreserveTheLiveReleaseAndHpaCount() throws Exception {
         Map<String, Object> documents = discovery();
-        var api = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
-        api.createContext("/", exchange -> {
-            try (exchange) {
-                Object document = documents.get(exchange.getRequestURI().getPath());
-                int status = document == null ? 404 : 200;
-                if (document == null) document = Map.of("kind", "Status", "apiVersion", "v1", "status", "Failure",
-                        "reason", "NotFound", "message", "not found", "code", status);
-                byte[] body = JSON.writeValueAsBytes(document);
-                exchange.getResponseHeaders().set("Content-Type", "application/json");
-                exchange.sendResponseHeaders(status, body.length);
-                exchange.getResponseBody().write(body);
-            }
-        });
-        api.start();
-        try {
-            Files.writeString(temp.resolve("kubeconfig"), """
-                    apiVersion: v1
-                    kind: Config
-                    current-context: fixture
-                    clusters:
-                    - name: fixture
-                      cluster:
-                        server: http://127.0.0.1:%d
-                    contexts:
-                    - name: fixture
-                      context:
-                        cluster: fixture
-                    """.formatted(api.getAddress().getPort()));
+        try (var cluster = mockCluster(documents)) {
             String bootstrap = render(true, true);
             assertTrue(bootstrap.contains("  replicas: 0\n"));
             assertTrue(bootstrap.contains("kind: HorizontalPodAutoscaler"));
@@ -126,9 +197,38 @@ class HelmUpgradeIT {
             documents.remove(CLAIMS + "ef-smoke-dumps");
             annotations.clear();
             assertTrue(render(false, false).contains("no data release ID"));
-        } finally {
-            api.stop(0);
         }
+    }
+
+    private AutoCloseable mockCluster(Map<String, Object> documents) throws IOException {
+        var api = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        api.createContext("/", exchange -> {
+            try (exchange) {
+                Object document = documents.get(exchange.getRequestURI().getPath());
+                int status = document == null ? 404 : 200;
+                if (document == null) document = Map.of("kind", "Status", "apiVersion", "v1", "status", "Failure",
+                        "reason", "NotFound", "message", "not found", "code", status);
+                byte[] body = JSON.writeValueAsBytes(document);
+                exchange.getResponseHeaders().set("Content-Type", "application/json");
+                exchange.sendResponseHeaders(status, body.length);
+                exchange.getResponseBody().write(body);
+            }
+        });
+        api.start();
+        Files.writeString(temp.resolve("kubeconfig"), """
+                apiVersion: v1
+                kind: Config
+                current-context: fixture
+                clusters:
+                - name: fixture
+                  cluster:
+                    server: http://127.0.0.1:%d
+                contexts:
+                - name: fixture
+                  context:
+                    cluster: fixture
+                """.formatted(api.getAddress().getPort()));
+        return () -> api.stop(0);
     }
 
     private static Map<String, Object> claim(String name, String mode, String size, boolean chartOwned) {
@@ -161,11 +261,15 @@ class HelmUpgradeIT {
     }
 
     private String render(boolean hpa, boolean expectSuccess, String... extraSettings) throws IOException, InterruptedException {
-        Path output = temp.resolve("rendered.yaml");
-        var command = new ArrayList<>(List.of("helm", "template", "smoke", "../deploy/helm/entityfacts-ng",
+        var command = new ArrayList<>(List.of("helm", "template", "smoke", CHART.toString(),
                 "--dry-run=server", "--disable-openapi-validation", "--kubeconfig", temp.resolve("kubeconfig").toString(),
                 "--set", "autoscaling.enabled=" + hpa, "--set", "replicaCount=3"));
         for (String setting : extraSettings) command.addAll(List.of("--set", setting));
+        return runHelm(command, expectSuccess);
+    }
+
+    private String runHelm(List<String> command, boolean expectSuccess) throws IOException, InterruptedException {
+        Path output = temp.resolve("rendered.yaml");
         var process = new ProcessBuilder(command)
                 .redirectErrorStream(true).redirectOutput(output.toFile()).start();
         try {
@@ -183,10 +287,11 @@ class HelmUpgradeIT {
         paths.put("/version", Map.of("major", "1", "minor", "33", "gitVersion", "v1.33.0"));
         paths.put("/api", Map.of("kind", "APIVersions", "apiVersion", "v1", "versions", List.of("v1")));
         var groups = new ArrayList<>();
-        Map.of("v1", List.of("Service", "ServiceAccount", "PersistentVolumeClaim"),
+        Map.of("v1", List.of("Service", "ServiceAccount", "PersistentVolumeClaim", "Pod"),
                 "apps/v1", List.of("Deployment"), "batch/v1", List.of("CronJob"),
                 "autoscaling/v2", List.of("HorizontalPodAutoscaler"), "rbac.authorization.k8s.io/v1", List.of("Role", "RoleBinding"),
-                "build.openshift.io/v1", List.of("BuildConfig"), "image.openshift.io/v1", List.of("ImageStream"))
+                "build.openshift.io/v1", List.of("BuildConfig", "Build"),
+                "image.openshift.io/v1", List.of("ImageStream", "ImageStreamTag"))
                 .forEach((group, kinds) -> {
                     if (group.contains("/")) {
                         String[] parts = group.split("/");

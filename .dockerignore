@@ -2,6 +2,18 @@
 # Project contact: Michael Büchner, Deutsche Digitale Bibliothek (https://github.com/mbuechner)
 # Project development assisted by OpenAI Codex (GPT-6).
 **
+# Inputs for the Git-based runner build.
+!LICENSE
+!NOTICE
+!pom.xml
+!dump-tool/pom.xml
+!dump-tool/src/main/**
+!service/pom.xml
+!service/src/main/**
+!refresh-runner/pom.xml
+!refresh-runner/src/main/**
+!deploy/container/Containerfile
+# Inputs for local service builds with an existing index.
 !service/target/entityfacts-ng-service.jar
 !data/entityfacts.sparkey/records.spi
 !data/entityfacts.sparkey/records.spl

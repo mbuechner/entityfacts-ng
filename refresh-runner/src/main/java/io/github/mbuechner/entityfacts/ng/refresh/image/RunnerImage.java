@@ -9,38 +9,23 @@ import java.io.IOException;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Properties;
-import java.util.jar.JarFile;
 
 /** Prepares the JARs embedded in the runner image at build time. */
 public final class RunnerImage {
     private RunnerImage() {}
 
     /**
-     * Checks the service version before stripping other platforms' native libraries from the exporter copy.
-     * @param args exporter JAR, SQLite platform directory, Snappy platform directory, service JAR, service version
-     * @throws IOException if a JAR cannot be updated or lacks the requested version or platform
+     * Strips other platforms' native libraries from the exporter JAR in the runner image.
+     * @param args exporter JAR, SQLite platform directory and Snappy platform directory
+     * @throws IOException if the JAR cannot be updated or lacks the requested platform
      */
     public static void main(String[] args) throws IOException {
-        if (args.length != 5) {
-            throw new IllegalArgumentException("Expected dump JAR, SQLite target, Snappy target, service JAR and version");
+        if (args.length != 3) {
+            throw new IllegalArgumentException("Expected dump JAR, SQLite target and Snappy target");
         }
-        verifyServiceVersion(Path.of(args[3]), args[4]);
         try (var jar = FileSystems.newFileSystem(Path.of(args[0]))) {
             keepTarget(jar.getPath("/org/sqlite/native"), args[1], "sqlitejdbc");
             keepTarget(jar.getPath("/org/xerial/snappy/native"), args[2], "snappyjava");
-        }
-    }
-
-    private static void verifyServiceVersion(Path serviceJar, String version) throws IOException {
-        try (var jar = new JarFile(serviceJar.toFile())) {
-            var entry = jar.getJarEntry("META-INF/maven/io.github.mbuechner.entityfacts.ng/entityfacts-ng-service/pom.properties");
-            if (entry == null) throw new IOException("Missing service Maven descriptor");
-            var properties = new Properties();
-            try (var stream = jar.getInputStream(entry)) {
-                properties.load(stream);
-            }
-            if (!version.equals(properties.getProperty("version"))) throw new IOException("Service JAR version mismatch");
         }
     }
 

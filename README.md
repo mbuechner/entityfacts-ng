@@ -33,20 +33,21 @@ curl -I http://localhost:8080/dumps/entityfacts.ndjson.gz
 
 ```mermaid
 flowchart TD
-    src["Java-Quellen"] -->|mvn verify| jars["Exporter-, Runner- und Service-JAR"]
-    jars -->|BuildConfig für die Software| runner["Runner-Image"]
+    src["Git-Tag vX.Y.Z"] -->|Commit im Chart verankern| chart["Helm-Chart auf GitHub Pages"]
+    chart -->|Install oder Upgrade| gitbuild["Git-Build in OpenShift: Maven baut drei JARs"]
+    gitbuild --> runner["Runner-Image in der Projekt-Registry"]
     runner -->|CronJob| jobs["download → jsonld → sparkey"]
     jobs --> dump["Laufbezogener NDJSON-Dump auf dem PVC"]
     jobs --> index["records.spi + records.spl"]
     index --> build["Binary Build mit Service-JAR und Containerfile"]
-    jars --> build
+    runner -->|Service-JAR| build
     build -->|Digest| probe["Test-Pod"]
     dump -->|JSON-LD und ETag vergleichen| probe
     probe -->|bestanden| rollout["Rolling Update"]
     rollout -->|alle Replikate bereit| public["Dump atomar unter /dumps/entityfacts.ndjson.gz freigeben"]
 ```
 
-Maven baut die Software einmal pro Version. Beim täglichen Lauf baut OpenShift ein Service-Image mit dem frischen Index. Der Java-Runner koordiniert Build, Probe, Rollout und Dateiaustausch.
+Das Chart legt die Softwareversion fest. OpenShift baut den Runner beim ersten Einsatz dieser Version. Im Tageslauf erzeugt der Runner den Dump und beauftragt OpenShift mit dem Bau eines Service-Images mit frischem Index. Nach erfolgreicher Probe und erfolgreichem Rollout gibt er den Dump frei.
 
 | Vorhaben | Einstieg |
 |---|---|
@@ -54,14 +55,20 @@ Maven baut die Software einmal pro Version. Beim täglichen Lauf baut OpenShift 
 | Eigene Daten exportieren, anreichern und indexieren | [Exporter und drei Jobprofile](dump-tool/README.md) |
 | HTTP-Aufrufe, Downloads, CORS und Fehlerformat nachschlagen | [HTTP-Dienst](service/README.md) |
 | Service-Image lokal bauen | [Podman](deploy/container/README.md) |
-| Helm-Chart beziehen, installieren oder veröffentlichen | [Chart und Betrieb auf OpenShift](deploy/helm/entityfacts-ng/README.md) |
+| Auf OpenShift installieren | [Secrets, Runner und erster Dump in der Webkonsole](deploy/helm/entityfacts-ng/README.md#installation-in-der-webkonsole) · [Dieselben Schritte per CLI](deploy/helm/entityfacts-ng/README.md#dieselbe-installation-per-cli) |
+
+## Software und Chart veröffentlichen
+
+1. **Software taggen.** Den gewünschten Quellstand inklusive `deploy/runner/Containerfile.source` als stabilen Git-Tag veröffentlichen, etwa `v6.0.0`. GitHub Actions prüft die JARs und startet das Runner-Image probeweise im CI-Job.
+2. **Chart taggen.** In `Chart.yaml` die Softwareversion als `appVersion: "6.0.0"` und die Chart-Version als `version: 0.4.1` eintragen. Der Tag `chart-v0.4.1` startet die Veröffentlichung auf GitHub Pages. Beim Packen löst die CI den Software-Tag zum Git-Commit auf und schreibt ihn ins Chart. Für reine Chart-Änderungen genügt eine neue Chart-Version mit derselben `appVersion`.
+3. **In OpenShift aktualisieren.** Beim Helm-Release **Upgrade** wählen. OpenShift baut aus dem im Chart angegebenen Commit. Nach erfolgreichem Build und Starttest verwendet der nächste Job den neuen Runner. Für den sofortigen Lauf am CronJob **Actions → Start Job** wählen.
 
 ## Helm-Release manuell starten
 
-Unter **Actions → Publish Helm chart → Run workflow** den Branch `main` wählen und bei `chart_tag` den vorhandenen Release-Tag eintragen, etwa `chart-v0.4.0`. Der Workflow liest das Chart vom Tag. Existiert das Archiv bereits auf `gh-pages`, prüft er den Inhalt und verwendet es bei Übereinstimmung erneut. Anschließend veröffentlicht er den Index und alle Chart-Archive auf GitHub Pages.
+Unter **Actions → Publish Helm chart → Run workflow** den Branch `main` wählen und bei `chart_tag` den vorhandenen Chart-Tag eintragen. Existiert das Archiv bereits auf `gh-pages`, prüft der Workflow den Inhalt und verwendet es bei Übereinstimmung erneut. Anschließend veröffentlicht er den Index und alle Chart-Archive auf GitHub Pages.
 
 ```sh
-gh workflow run publish-chart.yml --ref main -f chart_tag=chart-v0.4.0
+gh workflow run publish-chart.yml --ref main -f chart_tag=chart-v0.4.1
 ```
 
 Der Projektcode steht unter der Apache-Lizenz 2.0. Hinweise zu den Mapping-Urhebern und Beispieldaten finden sich im Projektvermerk. [Lizenz](LICENSE) · [Urheber und Datenquellen](NOTICE)

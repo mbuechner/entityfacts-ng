@@ -48,7 +48,10 @@ spec:
               type: RuntimeDefault
           containers:
             - name: refresh
-              image: {{ .Values.refresh.image | default (printf "image-registry.openshift-image-registry.svc:5000/%s/entityfacts-ng-refresh:6.0.0" .Release.Namespace) | quote }}
+              image: {{ include "entityfacts-ng.runnerImage" . | quote }}
+              {{- if not .Values.refresh.image }}
+              imagePullPolicy: Always
+              {{- end }}
               securityContext:
                 allowPrivilegeEscalation: false
                 readOnlyRootFilesystem: true

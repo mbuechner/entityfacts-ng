@@ -5,63 +5,44 @@ Project development assisted by OpenAI Codex (GPT-6).
 -->
 # entityfacts-ng auf OpenShift
 
-Ein CronJob baut täglich um **01:00 UTC** einen GND-Datenstand. Eine BuildConfig verpackt den frischen Index mit dem vorgebauten Service-JAR. Ein Test-Pod liest den Kandidaten per Digest. Erst nach bestandener Probe und erfolgreichem Rolling Update wechselt der öffentliche Dump. [Ablaufdiagramm im Quellrepository](https://github.com/mbuechner/entityfacts-ng/blob/main/README.md#was-wird-wann-gebaut)
+Wir installieren das Helm-Release `daily` im OpenShift-Projekt `entityfacts-ng`. Helm legt dabei einmal den CronJob `ef-daily` an. OpenShift startet daraus täglich um **01:00 UTC** einen Job. Das [OpenShift-Beispielprofil](values-openshift.example.yaml) setzt stattdessen **01:15 Uhr, Europe/Berlin**. Zeitplan und Zeitzone stehen unter `refresh.schedule` und `refresh.timeZone`.
 
-## Chart beziehen oder veröffentlichen
+| Was baut OpenShift? | Wann? | Aus welchen Zutaten? |
+|---|---|---|
+| Runner-Image | Beim Installieren und beim Wechsel der Softwareversion | Die Git-BuildConfig holt den Quellstand des Charts. Maven baut Exporter, Runner und Service. Das Image landet im ImageStream des Projekts. |
+| Service-Image | Bei jedem Tageslauf | Der Runner übergibt das Service-JAR und den frischen Sparkey-Index an die Binary-BuildConfig `ef-daily` und testet den Kandidaten. |
 
-Aus dem Checkout liegt das Chart unter `deploy/helm/entityfacts-ng`. Nach der ersten Veröffentlichung lässt es sich auch von GitHub Pages beziehen.
+**Für die Installation genügt die Webkonsole.** OpenShift braucht Builds mit Docker-Strategie und seine integrierte Registry. Der Build braucht Zugriff auf Git, die Maven-Artefakte und die Basis-Images. Der Runner braucht Zugriff auf die Datenquellen, die Cluster-API und Port 8080 des Kandidaten. Neue PVCs erhalten **5 GiB für SQLite** und **20 GiB für die Dumps**.
 
-```sh
-helm repo add entityfacts-ng https://mbuechner.github.io/entityfacts-ng/
-helm repo update entityfacts-ng
-helm search repo entityfacts-ng/entityfacts-ng --versions
-helm pull entityfacts-ng/entityfacts-ng --version 0.4.0
-```
+## Installation in der Webkonsole
 
-Für die erste Veröffentlichung unter **Settings → Pages → Source** einmal **GitHub Actions** wählen. Unter **Settings → Environments → github-pages** die Freigaberegeln prüfen. Erlaubt das Environment nur ausgewählte Branches und Tags, eine Regel vom Typ **Tag** mit dem Muster `chart-v*` ergänzen. [GitHub-Dokumentation zu Environments](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)
+1. **Projekt wählen.** Oben in der Konsole `entityfacts-ng` auswählen. Secrets, Helm-Release und Jobs gehören in dieses Projekt.
+2. **Drei Secrets anlegen.** Unter **Workloads → Secrets → Create → Key/value secret** für jede Tabellenzeile ein Secret vom Typ `Opaque` anlegen. Unter **Secret name** den Namen aus der Tabelle eintragen. Der **Key** heißt bei allen drei exakt `.env`, mit führendem Punkt. In **Value** kommt der gesamte Text der jeweiligen Vorlage, mit Zeilenumbrüchen. Platzhalter im Formular ersetzen, dann **Create**.
 
-Die Version in `Chart.yaml` und der Git-Tag auf dem Release-Commit müssen zusammenpassen, etwa `version: 0.4.0` und `chart-v0.4.0`. Sobald der Tag auf GitHub liegt, prüft und paketiert der Workflow das Chart. Der Branch `gh-pages` bewahrt die Archive und den `index.yaml` auf. Ein eigener Deploy-Job veröffentlicht sie unter der Repo-URL. Für geänderten Chart-Inhalt eine neue Version verwenden. [Chart-Metadaten](Chart.yaml) · [GitHub-Pages-Workflows](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages)
+   | Secret name | Vorlage für Value | Was anpassen? |
+   |---|---|---|
+   | `entityfacts-ng-download` | [download/.env.example](https://github.com/mbuechner/entityfacts-ng/blob/main/jobs/download/.env.example) | `CATMIR_URL` auf euren Records-Endpunkt setzen. |
+   | `entityfacts-ng-jsonld` | [jsonld/.env.example](https://github.com/mbuechner/entityfacts-ng/blob/main/jobs/jsonld/.env.example) | Für die Anreicherung `DATABASE_URL`, `DATABASE_USERNAME` und `DATABASE_PASSWORD` setzen. `OFFLINE=true` überspringt MySQL und Wikimedia. `BASE_URL` bestimmt die öffentlichen Datensatz- und Kontext-URLs. |
+   | `entityfacts-ng-sparkey` | [sparkey/.env.example](https://github.com/mbuechner/entityfacts-ng/blob/main/jobs/sparkey/.env.example) | Die Vorlage kann unverändert bleiben. |
 
-## Runner-Image für eine Softwareversion bauen
+   Der CronJob mountet den Key als Datei, etwa unter `/work/jobs/jsonld/.env`. Geänderte Werte liest der nächste Job. Wer eigene Secret-Namen verwendet, trägt sie unter `refresh.secrets.download`, `refresh.secrets.jsonld` und `refresh.secrets.sparkey` ein.
+3. **Chart öffnen.** In der Developer-Perspektive unter **+Add → Helm Chart** nach `entityfacts-ng` suchen und **Create** wählen. Fehlt der Eintrag, unter **Helm → Repositories → Create** ein Repository für das Projekt anlegen. Es heißt `entityfacts-ng` und hat die URL `https://mbuechner.github.io/entityfacts-ng/`. Ab OpenShift 4.22 gibt es einen direkten Weg über **Ecosystem → Helm → Helm Releases → Create → Helm chart URL**, etwa mit `https://mbuechner.github.io/entityfacts-ng/entityfacts-ng-0.4.1.tgz`. [Helm in der OpenShift-Konsole](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/building_applications/working-with-helm-charts)
+4. **Release installieren.** Als **Release Name** `daily` eintragen. In der **YAML View** die Route einschalten und `refresh.image` leer lassen. Damit folgt der CronJob beim nächsten Helm-Upgrade dem neuen Chart. Bei der Installation per Paket-URL führt **Next** zu diesem Editor. Mit **Create** bzw. **Install** abschließen.
 
-Die Beispiele verwenden Bash, `oc`, Helm, `jq` und das OpenShift-Projekt `entityfacts-ng`. Der Cluster braucht BuildConfigs mit Docker-Strategie, ImageStreams, Registry und passende StorageClasses. Der Runner muss Datenquellen, API und Port 8080 des Kandidaten erreichen.
+   ```yaml
+   route:
+     enabled: true
+   ```
 
-Im Projektstamm das OpenShift-Projekt auswählen und einmal die BuildConfig für die **Software** anlegen. Die zweite BuildConfig für die **Tagesdaten** installiert später Helm.
+5. **Runner-Build verfolgen.** Unter **Builds → Builds** den Git-Build des Releases öffnen. Die Logs zeigen Maven und den Imagebau. Nach erfolgreichem Build und Starttest ist das Helm-Release bereit. Das Service-Deployment zeigt bis zum ersten Datenlauf **0 Pods**.
+6. **Ersten Dump starten.** Sollen JSON-LD-Links zur eigenen Installation führen, unter **Networking → Routes → ef-daily** den Host ablesen und im JSON-LD-Secret `BASE_URL=https://<route-host>/` setzen. Dann **Workloads → CronJobs → ef-daily → Actions → Start Job** wählen. Im erzeugten Job den Pod öffnen und unter **Logs** mitlesen. Sobald der Job `Complete` meldet, liefert `/health/ready` HTTP 200. Unter `/dumps/` liegt der Download.
+
+## Dieselbe Installation per CLI
+
+Bash im Projekt-Checkout, mit angemeldetem `oc` und Helm. Zuerst das Zielprojekt wählen und die drei Vorlagen privat ablegen.
 
 ```bash
-set -eo pipefail
 oc project entityfacts-ng
-oc new-build --binary --strategy=docker --name=entityfacts-ng-refresh --to=entityfacts-ng-refresh:6.0.0
-```
-
-Pro Softwareversion einmal Maven ausführen. In den Binary Build gehen fünf Dateien aus einem neuen Verzeichnis. So bleiben private Profile und lokale Dumps außerhalb des Build-Kontexts.
-
-```bash
-mvn clean verify
-build=$(
-  set -e
-  context=$(mktemp -d)
-  trap 'rm -rf -- "$context"' EXIT
-  cp deploy/runner/Containerfile "$context/Dockerfile"
-  for file in dump-tool/target/entityfacts-ng-dump-tool.jar service/target/entityfacts-ng-service.jar \
-      refresh-runner/target/entityfacts-ng-refresh.jar deploy/container/Containerfile; do
-    install -D -m 0644 "$file" "$context/$file"
-  done
-  oc start-build entityfacts-ng-refresh --from-dir="$context" --wait -o name
-)
-digest=$(oc get "$build" -o jsonpath='{.status.output.to.imageDigest}')
-repository=$(oc get is/entityfacts-ng-refresh -o jsonpath='{.status.dockerImageRepository}')
-[[ "$digest" =~ ^sha256:[0-9a-f]{64}$ && -n "$repository" ]]
-printf '%s@%s\n' "$repository" "$digest"
-```
-
-Die [Beispielwerte](values-openshift.example.yaml) als private `release-values.yaml` kopieren und den ausgegebenen Digest-Verweis in `refresh.image` eintragen. Das Chart liest nur die Namen der drei Profil-Secrets.
-
-## Drei Secrets anlegen und ändern
-
-Pro Job die kommentierte UTF-8-Vorlage übernehmen. CATMIR-URL und Datenbankzugang anschließend im privaten Verzeichnis mit einem Editor setzen. Die folgenden Befehle erhalten vorhandene Profile.
-
-```bash
 umask 077
 profiles="$HOME/.config/entityfacts-ng"
 mkdir -p "$profiles"
@@ -70,35 +51,44 @@ for step in download jsonld sparkey; do
 done
 ```
 
+Die drei Dateien wie in Schritt 2 ausfüllen. Links vom Gleichheitszeichen bei `--from-file` steht der **Key im Secret**, rechts der lokale Dateipfad.
+
 ```bash
-put_profile() {
-  oc create secret generic "entityfacts-ng-$1" --from-file=".env=$profiles/$1.env" \
-    --dry-run=client -o json |
-    oc apply --server-side --field-manager=entityfacts-ng-profiles -f -
-}
-put_profile download
-put_profile jsonld
-put_profile sparkey
+for step in download jsonld sparkey; do
+  oc create secret generic "entityfacts-ng-$step" --from-file=".env=$profiles/$step.env" \
+    --dry-run=client -o yaml | oc apply --server-side --field-manager=entityfacts-ng-profiles -f -
+done
 ```
 
-Nach einer Änderung genügt z. B. `put_profile jsonld`. Der laufende Pod behält seine drei `subPath`-Mounts, der nächste Pod bekommt die neuen Dateien. Lokale Pfade im Profil beziehen sich auf `/work/jobs/<schritt>`. Der Runner setzt die Pfade für die laufbezogenen Ein- und Ausgaben sowie den persistenten SQLite-Cache. Der HTTP-Dienst erhält weder Jobprofile noch API-Token.
-
-## Installieren und ersten Stand laden
-
-Die Erstinstallation startet das Deployment mit null Repliken. Der erste freigegebene Digest startet `replicaCount` bzw. `autoscaling.minReplicas` Pods.
+Die YAML-Werte aus Schritt 4 als private `release-values.yaml` speichern und das Chart installieren.
 
 ```bash
-chart=deploy/helm/entityfacts-ng
-helm lint "$chart" --strict -f release-values.yaml
-helm template daily "$chart" -n entityfacts-ng -f release-values.yaml >/dev/null
-helm upgrade --install daily "$chart" -n entityfacts-ng -f release-values.yaml
+helm upgrade --install daily entityfacts-ng --repo https://mbuechner.github.io/entityfacts-ng/ \
+  -n entityfacts-ng -f release-values.yaml --timeout 45m
+host=$(oc get route ef-daily -o jsonpath='{.spec.host}')
+printf 'https://%s/\n' "$host"
+```
+
+Soll diese Route in die Datensätze, ihre URL als `BASE_URL` in `jsonld.env` eintragen und den Secret-Befehl oben wiederholen. Jetzt den ersten Job starten. Sobald er erfolgreich durchgelaufen ist, sind Dienst und Download erreichbar.
+
+```bash
 job="ef-manual-$(date -u +%Y%m%d%H%M%S)"
 oc create job "$job" --from=cronjob/ef-daily
 oc logs -f "job/$job" --pod-running-timeout=10m
-oc get job "$job"
+oc wait --for=condition=complete --timeout=2m "job/$job"
+curl -fsS "https://$host/health/ready"
+curl -fsS "https://$host/dumps/"
 ```
 
-Für einen weiteren manuellen Lauf einen neuen Jobnamen wählen. `concurrencyPolicy: Forbid` und die exklusive POSIX-Dateisperre auf `/dumps/.refresh.lock` schützen geplante und manuelle Läufe. Die Sperrdatei dauerhaft auf dem PVC belassen.
+## Runner im Cluster bauen
+
+Das veröffentlichte Chart enthält den Git-Commit der Softwareversion. Bei einer Installation direkt aus dem Quellcode verwendet OpenShift den zu `appVersion` passenden Tag, etwa `v6.0.0`. Die BuildConfig `ef-daily-rb` baut mit Maven und Java 25 für die Architektur des Build-Knotens. Runner-Pods brauchen dieselbe Architektur. Der ImageStream `ef-daily` erhält einen Runner-Tag für Quelle und Version. Ist er bereits vorhanden, prüft Helm den Start des Images erneut. [Containerfile für den Runner](../../runner/Containerfile.source) · [Git als Build-Quelle in OpenShift](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/builds_using_buildconfig/creating-build-inputs)
+
+**Eigenen Git-Server verwenden.** Unter `refresh.runnerBuild.gitURI` die Clone-URL des Spiegels eintragen. Das Repository muss den Commit des Charts enthalten. Bei einem privaten Repository zusätzlich unter `refresh.runnerBuild.sourceSecret` den Namen eines OpenShift-Clone-Secrets im selben Projekt eintragen. Die drei `.env`-Secrets gehören ausschließlich zum Tageslauf.
+
+**Fertiges Image verwenden.** Wer den Runner zentral im eigenen Haus baut, trägt seine vollständige Image-Adresse unter `refresh.image` ein, vorzugsweise mit `@sha256:…`. Das überspringt den Runner-Build für dieses Release. Mit `image: ""` übernimmt wieder das Chart die Versionswahl.
+
+**Helm meldet ein Timeout.** Unter **Builds → Builds** den Status von `ef-daily-rb` prüfen. Bei `Running` den Build fertiglaufen lassen. Bei `Failed` die Ursache im Build-Log beheben. Sobald der vorherige Helm-Vorgang beendet ist, das Upgrade mit derselben Chart-Version wiederholen. Der Cluster verwendet ein bereits gebautes Image weiter. Per CLI zeigt `oc logs -f bc/ef-daily-rb` den Build. Der Installationsbefehl oben gibt Helm 45 Minuten.
 
 ## Was wird freigegeben?
 
@@ -111,7 +101,11 @@ Build- und Kandidatenfehler lassen den letzten freigegebenen Stand aktiv. Bei ü
 
 ## Wiederanlauf, Rollback und Upgrade
 
-Ein Rollback braucht den archivierten Dump und den pullbaren Digest. Die Release-ID steht im Log des erfolgreichen Jobs. Für reinen Wiederanlauf `["--recover-only"]` als Argumentliste setzen.
+**Programmversion wechseln.** In der Helm-Ansicht **Upgrade** wählen. Beim Umstieg von einem eigenen Runner unter `refresh` einmal `image: ""` setzen. OpenShift baut die neue Softwareversion und startet das Image zur Probe mit `--help`. Erst wenn das gelingt, stellt Helm den CronJob um. Laufende Jobs beenden ihre Arbeit mit der bisherigen Version. Der nächste Job erzeugt das neue Service-Image und gibt den Dump nach erfolgreichem Rollout frei.
+
+**Programmversion zurücksetzen.** Ein Helm-Rollback setzt voraus, dass der frühere Runner-Tag im ImageStream noch abrufbar ist. Wurde er aufgeräumt, die frühere Chart-Version als **Upgrade** installieren. Dann kann OpenShift den gepinnten Quellstand neu bauen.
+
+**Datenstand zurücksetzen.** Dafür braucht der Runner den archivierten Dump und den pullbaren Service-Digest. Die Release-ID steht im Log des erfolgreichen Jobs. Für reinen Wiederanlauf `["--recover-only"]` als Argumentliste setzen.
 
 ```bash
 release=20261203-010000-0123456789ab
@@ -121,7 +115,7 @@ oc create job "ef-rollback-$(date -u +%Y%m%d%H%M%S)" --from=cronjob/ef-daily \
   oc create -f -
 ```
 
-Ein `helm upgrade daily "$chart" -n entityfacts-ng -f release-values.yaml` zwischen den Läufen übernimmt Release-ID, Digest und die aktuelle HPA-Replikazahl aus dem Deployment. Bei Versionskonflikt erneut aufrufen. `helm template` ohne Clusterkontakt zeigt den Bootstrap-Stand. Bei aktivem HPA braucht der Cluster CPU-Metriken. `autoscaling` und `resources.requests.cpu` steuern die Skalierung. [Alle Chart-Werte](values.yaml)
+Für ein Upgrade den Installationsbefehl zwischen zwei Tagesläufen erneut ausführen. Er übernimmt Release-ID, Digest und die aktuelle HPA-Replikazahl aus dem Deployment. Bei Versionskonflikt erneut aufrufen. `helm template` ohne Clusterkontakt zeigt den Bootstrap-Stand. Bei aktivem HPA braucht der Cluster CPU-Metriken. `autoscaling` und `resources.requests.cpu` steuern die Skalierung. [Alle Chart-Werte](values.yaml) · [Beispiel mit HPA und eigener Zeitzone](values-openshift.example.yaml)
 
 ## Speicher, Fristen und Monitoring
 
@@ -129,8 +123,9 @@ Ein `helm upgrade daily "$chart" -n entityfacts-ng -f release-values.yaml` zwisc
 |---|---|
 | SQLite-PVC | 5 GiB, RWO. Das ganze Verzeichnis inklusive `-wal` und `-shm` sichern. Das Dateisystem muss SQLite-WAL unterstützen. |
 | Dump-PVC | 20 GiB, RWX bei mehreren Nodes. Hardlinks, atomares Rename, Verzeichnis-fsync und nodeübergreifende Dateisperren sind erforderlich. Der Runner braucht Schreibrechte, der Dienst Leserechte über die Volume-Gruppe. |
-| Runner und Builder | Standard je Pod 30 GiB angeforderter bzw. 40 GiB maximaler Ephemeralspeicher. Platz für Indexpaar, externe Indexsortierung, Build-Layer, Registry und zusätzliche Rollout-Replikate einplanen. |
-| Zeitbudget | Upload 90 min, Build 120 min, Kandidat 20 min, Rollout 30 min, gesamter Job 22 h. Das Lesen der Vergleichszeile zählt zur Joblaufzeit vor dem Kandidatentest. |
+| Maven-Build des Runners | 2 GiB angeforderter und 6 GiB maximaler Ephemeralspeicher. Über `refresh.runnerBuild.resources` anpassbar. |
+| Tageslauf und Service-Build | Je Pod 30 GiB angeforderter und 40 GiB maximaler Ephemeralspeicher. Platz für Indexpaar, externe Indexsortierung, Build-Layer, Registry und zusätzliche Rollout-Replikate einplanen. |
+| Zeitbudget | Runner-Build 30 min (`refresh.runnerBuild.timeoutSeconds`). Im Tageslauf gelten 90 min für den Upload, 120 min für den Service-Build, 20 min für den Kandidaten und 30 min für den Rollout. Der gesamte Job hat 22 h. |
 | Aufbewahrung | `refresh.retentionDays` löscht standardmäßig nach 7 Tagen inaktive Archive. `0` schaltet das Aufräumen aus. Die Registry muss Rollback-Digests mindestens ebenso lange halten. Für längere Aufbewahrung Dump sichern und Digest markieren, etwa mit `oc tag ef-daily@sha256:<digest> ef-daily:keep-<release>`. |
 
 **PVCs für eine Neuinstallation.** Beim Vollstand vom 3. Dezember 2026 belegte ein gzip-Dump **1,29 GiB**, der SQLite-Cache nach dem Lauf **0,91 GiB**. Bei einem Lauf pro Tag und sieben Tagen Aufbewahrung sind sieben Archive plus ein laufender Export rund **10,3 GiB**. Der öffentliche Download ist ein Hardlink. Zusätzliche Läufe innerhalb der Frist brauchen Platz für weitere Dumps. Der Sparkey-Index (5,61 GiB) entsteht im temporären Pod-Speicher und landet im Service-Image.
@@ -159,3 +154,9 @@ oc get cronjob ef-daily -o custom-columns=PLAN:.spec.schedule,ZONE:.spec.timeZon
 oc get deployment ef-daily -o json | jq '{release:.spec.template.metadata.annotations["mbuechner.github.io/release"], image:(.spec.template.spec.containers[] | select(.name=="service").image), bereit:.status.readyReplicas}'
 oc get builds -l buildconfig=ef-daily
 ```
+
+Die Dateisperre auf `/dumps/.refresh.lock` schützt auch vor gleichzeitigen manuellen Läufen. Die Sperrdatei auf dem PVC belassen.
+
+## Ein Chart veröffentlichen
+
+Im GitHub-Repository unter **Settings → Pages → Source** einmal **GitHub Actions** wählen. Unter **Settings → Environments → github-pages** das Tag-Muster `chart-v*` erlauben, falls das Environment die zulässigen Branches und Tags einschränkt. Erst den Software-Tag, dann das Chart mit passender `appVersion` und neuer Chart-Version veröffentlichen. Der Workflow bewahrt die geprüften Archive und den Index auf `gh-pages` auf. Dasselbe Chart-Archiv lässt sich aus einem internen Helm-Repository installieren. [Release-Schritte](https://github.com/mbuechner/entityfacts-ng#software-und-chart-veröffentlichen) · [Manueller Start](https://github.com/mbuechner/entityfacts-ng#helm-release-manuell-starten)

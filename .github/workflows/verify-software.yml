@@ -1,0 +1,46 @@
+# SPDX-License-Identifier: Apache-2.0
+# Project contact: Michael Büchner, Deutsche Digitale Bibliothek (https://github.com/mbuechner)
+# Project development assisted by OpenAI Codex (GPT-6).
+name: Verify software release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    if: ${{ !github.event.deleted }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Validate software tag
+        shell: bash
+        run: |
+          number='(0|[1-9][0-9]*)'
+          if ! [[ "$GITHUB_REF_NAME" =~ ^v${number}\.${number}\.${number}$ ]]; then
+            echo 'Expected a stable software tag such as v6.0.0.' >&2
+            exit 1
+          fi
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v4.3.2
+          checksum-policy: required
+      - name: Verify the three JARs and the daily refresh
+        shell: bash
+        run: |
+          export JAVA_HOME="${JAVA_HOME_25_X64:?}"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          podman pull docker.io/library/amazoncorretto:25-headless
+          mvn -B -ntp -Ppodman-acceptance clean verify
+      - name: Build the runner from source and check its entry point
+        shell: bash
+        run: |
+          image=localhost/entityfacts-ng-refresh:smoke
+          podman build --format oci -f deploy/runner/Containerfile.source -t "$image" .
+          podman run --pull=never --rm --network none --read-only --user 39722:0 "$image" --help

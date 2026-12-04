@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: Apache-2.0
+# Project contact: Michael Büchner, Deutsche Digitale Bibliothek (https://github.com/mbuechner)
+# Project development assisted by OpenAI Codex (GPT-6).
+FROM docker.io/library/maven:3-amazoncorretto-25 AS build
+WORKDIR /build
+COPY LICENSE NOTICE pom.xml ./
+COPY dump-tool/pom.xml dump-tool/
+COPY dump-tool/src/main dump-tool/src/main
+COPY service/pom.xml service/
+COPY service/src/main service/src/main
+COPY refresh-runner/pom.xml refresh-runner/
+COPY refresh-runner/src/main refresh-runner/src/main
+# CI runs the test suite. Cluster builds package just the release sources.
+RUN mvn -B -ntp -Dmaven.test.skip=true package && \
+    dump=dump-tool/target/entityfacts-ng-dump-tool.jar && \
+    java -cp refresh-runner/target/entityfacts-ng-refresh.jar io.github.mbuechner.entityfacts.ng.refresh.image.RunnerImage \
+      "$dump" "$(java -cp "$dump" org.sqlite.util.OSInfo)" "$(java -cp "$dump" org.xerial.snappy.OSInfo)"
+
+FROM docker.io/library/amazoncorretto:25-headless
+ENV HOME=/tmp
+WORKDIR /opt/entityfacts-ng
+RUN mkdir -p /work/jobs/download /work/jobs/jsonld /work/jobs/sparkey /work/data/.entityfacts-cache
+COPY --from=build /build/refresh-runner/target/entityfacts-ng-refresh.jar /build/dump-tool/target/entityfacts-ng-dump-tool.jar ./
+COPY --from=build /build/service/target/entityfacts-ng-service.jar service/target/entityfacts-ng-service.jar
+COPY deploy/container/Containerfile ./
+USER 1001:0
+ENTRYPOINT ["java", "-jar", "/opt/entityfacts-ng/entityfacts-ng-refresh.jar"]

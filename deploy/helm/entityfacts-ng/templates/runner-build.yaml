@@ -1,0 +1,159 @@
+{{- /*
+SPDX-License-Identifier: Apache-2.0
+Project contact: Michael Büchner, Deutsche Digitale Bibliothek (https://github.com/mbuechner)
+Project development assisted by OpenAI Codex (GPT-6).
+*/ -}}
+{{- $namespace := .Release.Namespace }}
+{{- $stream := printf "ef-%s" .Release.Name }}
+{{- $recipe := printf "%s-rb" $stream }}
+{{- $current := lookup "build.openshift.io/v1" "BuildConfig" $namespace $recipe }}
+{{- if and $current (ne (dig "metadata" "labels" "app.kubernetes.io/instance" "" $current) .Release.Name) }}
+  {{- if not .Values.refresh.image }}{{ fail (printf "BuildConfig %s already exists outside this Helm release." $recipe) }}{{ end }}
+  {{- $current = dict }}
+{{- end }}
+{{- if not .Values.refresh.image }}
+{{- $tag := include "entityfacts-ng.runnerTag" . }}
+{{- $buildValues := .Values.refresh.runnerBuild | default dict }}
+{{- $timeout := dig "timeoutSeconds" 1800 $buildValues }}
+{{- if not (regexMatch "^[1-9][0-9]*$" (toString $timeout)) }}
+  {{- fail "refresh.runnerBuild.timeoutSeconds must be a positive integer" }}
+{{- end }}
+{{- /* Account for the kubelet's final image-pull backoff after a successful build. */}}
+{{- $probeDeadline := add $timeout 300 }}
+{{- if or (le (int64 $timeout) 0) (le $probeDeadline (int64 $timeout)) }}
+  {{- fail "refresh.runnerBuild.timeoutSeconds is too large" }}
+{{- end }}
+{{- $image := lookup "image.openshift.io/v1" "ImageStreamTag" $namespace $tag }}
+{{- if not $image }}
+  {{- /* A Helm timeout can leave the cluster build running. A retry waits for the
+         same build. Replacing its BuildConfig would delete the build and its pods. */}}
+  {{- $active := false }}
+  {{- if $current }}
+    {{- $number := dig "status" "lastVersion" 0 $current | int }}
+    {{- if not $number }}
+      {{- /* A new Git recipe is waiting for its initial ConfigChange trigger.
+             A triggerless cleanup recipe left behind by interruption can be replaced. */}}
+      {{- $active = eq (dig "spec" "source" "type" "" $current) "Git" }}
+    {{- else }}
+      {{- $build := lookup "build.openshift.io/v1" "Build" $namespace (printf "%s-%d" $recipe $number) }}
+      {{- $active = and (not (empty $build)) (not (has (dig "status" "phase" "" $build) (list "Complete" "Failed" "Error" "Cancelled"))) }}
+    {{- end }}
+    {{- if and $active (ne (dig "spec" "output" "to" "name" "" $current) $tag) }}
+      {{- fail (printf "Another runner build is still in progress. Wait for BuildConfig %s to finish before upgrading." $recipe) }}
+    {{- end }}
+  {{- end }}
+  {{- if not $active }}
+apiVersion: build.openshift.io/v1
+kind: BuildConfig
+metadata:
+  name: {{ $recipe }}
+  labels:
+    app.kubernetes.io/name: entityfacts-ng-runner-build
+    app.kubernetes.io/instance: {{ .Release.Name | quote }}
+  annotations:
+    helm.sh/hook: post-install,pre-upgrade
+    helm.sh/hook-weight: "-1"
+    # Keep the recipe and build logs after a failed or timed-out smoke check.
+    helm.sh/hook-delete-policy: before-hook-creation
+  {{- /* Clean up a recipe left behind by a timed-out upgrade when the release is removed. */}}
+  {{- with lookup "image.openshift.io/v1" "ImageStream" $namespace $stream }}
+  ownerReferences:
+    - apiVersion: image.openshift.io/v1
+      kind: ImageStream
+      name: {{ $stream }}
+      uid: {{ .metadata.uid | quote }}
+  {{- end }}
+spec:
+  runPolicy: Serial
+  triggers:
+    - type: ConfigChange
+  completionDeadlineSeconds: {{ $timeout }}
+  source:
+    type: Git
+    git:
+      uri: {{ include "entityfacts-ng.runnerSource" . | quote }}
+      ref: {{ include "entityfacts-ng.runnerRevision" . | quote }}
+    {{- with $buildValues.sourceSecret }}
+    sourceSecret:
+      name: {{ . | quote }}
+    {{- end }}
+  strategy:
+    type: Docker
+    dockerStrategy:
+      dockerfilePath: deploy/runner/Containerfile.source
+  # A first-install CronJob may already exist when the cluster publishes the image.
+  postCommit:
+    args: ["--help"]
+  output:
+    to:
+      kind: ImageStreamTag
+      name: {{ $tag | quote }}
+  resources:
+    {{- $requests := dict "cpu" "500m" "memory" "512Mi" "ephemeral-storage" "2Gi" }}
+    {{- $limits := dict "memory" "2Gi" "ephemeral-storage" "6Gi" }}
+    {{- mergeOverwrite (dict "requests" $requests "limits" $limits) ($buildValues.resources | default dict) | toYaml | nindent 4 }}
+---
+  {{- end }}
+{{- end }}
+{{- /* An install needs the normal ImageStream first. On upgrade and rollback,
+       a fresh pull and successful process exit must precede the CronJob change. */}}
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ $stream }}-runner-ok
+  labels:
+    app.kubernetes.io/name: entityfacts-ng-runner-check
+    app.kubernetes.io/instance: {{ .Release.Name | quote }}
+  annotations:
+    helm.sh/hook: post-install,pre-upgrade,pre-rollback
+    helm.sh/hook-weight: "0"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded,hook-failed
+spec:
+  automountServiceAccountToken: false
+  restartPolicy: Never
+  terminationGracePeriodSeconds: 0
+  activeDeadlineSeconds: {{ $probeDeadline }}
+  securityContext:
+    runAsNonRoot: true
+    seccompProfile:
+      type: RuntimeDefault
+  containers:
+    - name: runner-check
+      image: {{ include "entityfacts-ng.runnerImage" . | quote }}
+      imagePullPolicy: Always
+      args: ["--help"]
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: ["ALL"]
+      resources:
+        requests:
+          cpu: 50m
+          memory: 64Mi
+        limits:
+          memory: 256Mi
+{{- end }}
+{{- if or (not .Values.refresh.image) $current }}
+---
+{{- /* Hook resources are not removed by helm uninstall. Replace the build recipe
+       with a triggerless one and let Helm remove it, including on an image override. */}}
+apiVersion: build.openshift.io/v1
+kind: BuildConfig
+metadata:
+  name: {{ $recipe }}
+  labels:
+    app.kubernetes.io/name: entityfacts-ng-runner-build
+    app.kubernetes.io/instance: {{ .Release.Name | quote }}
+  annotations:
+    helm.sh/hook: {{ ternary "pre-upgrade,pre-delete" "pre-delete" (not (empty .Values.refresh.image)) }}
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  triggers: []
+  source:
+    type: Binary
+    binary: {}
+  strategy:
+    type: Docker
+    dockerStrategy: {}
+{{- end }}

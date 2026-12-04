@@ -21,3 +21,26 @@ app.kubernetes.io/instance: {{ .Release.Name | quote }}
 {{- define "entityfacts-ng.dumpClaim" -}}
 {{- default (printf "ef-%s-dumps" .Release.Name) .Values.refresh.storage.dumps.existingClaim -}}
 {{- end -}}
+
+{{- define "entityfacts-ng.runnerSource" -}}
+{{- $build := .Values.refresh.runnerBuild | default dict -}}
+{{- default (first .Chart.Sources) $build.gitURI -}}
+{{- end -}}
+
+{{- define "entityfacts-ng.runnerRevision" -}}
+{{- default (printf "v%s" .Chart.AppVersion) (index (.Chart.Annotations | default dict) "mbuechner.github.io/source-revision") -}}
+{{- end -}}
+
+{{- define "entityfacts-ng.runnerTag" -}}
+{{- $source := include "entityfacts-ng.runnerSource" . -}}
+{{- $revision := include "entityfacts-ng.runnerRevision" . -}}
+{{- printf "ef-%s:runner-%s-%s" .Release.Name .Chart.AppVersion (printf "%s\n%s" $source $revision | sha256sum | trunc 16) -}}
+{{- end -}}
+
+{{- define "entityfacts-ng.runnerImage" -}}
+{{- if .Values.refresh.image -}}
+{{- .Values.refresh.image -}}
+{{- else -}}
+{{- printf "image-registry.openshift-image-registry.svc:5000/%s/%s" .Release.Namespace (include "entityfacts-ng.runnerTag" .) -}}
+{{- end -}}
+{{- end -}}
