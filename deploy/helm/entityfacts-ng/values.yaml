@@ -99,9 +99,10 @@ refresh:
     requests:
       cpu: 100m
       memory: 256Mi
-      ephemeral-storage: 12Gi
+      # The full binary build needs room for the unpacked inputs, image store and blob cache.
+      ephemeral-storage: 32Gi
     limits:
       # Use the same project policy for the daily service-image build.
       cpu: auto
       memory: 1Gi
-      ephemeral-storage: 32Gi
+      ephemeral-storage: 64Gi

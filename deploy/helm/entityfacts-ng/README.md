@@ -26,7 +26,7 @@ Wir installieren das Helm-Release `daily` im OpenShift-Projekt `entityfacts-ng`.
    | `entityfacts-ng-sparkey` | [sparkey/.env.example](https://github.com/mbuechner/entityfacts-ng/blob/main/jobs/sparkey/.env.example) | Die Vorlage kann unverändert bleiben. |
 
    Der CronJob mountet den Key als Datei, etwa unter `/work/jobs/jsonld/.env`. Geänderte Werte liest der nächste Job. Wer eigene Secret-Namen verwendet, trägt sie unter `refresh.secrets.download`, `refresh.secrets.jsonld` und `refresh.secrets.sparkey` ein.
-3. **Chart öffnen.** In der Developer-Perspektive unter **+Add → Helm Chart** nach `entityfacts-ng` suchen und **Create** wählen. Fehlt der Eintrag, unter **Helm → Repositories → Create** ein Repository für das Projekt anlegen. Es heißt `entityfacts-ng` und hat die URL `https://mbuechner.github.io/entityfacts-ng/`. Ab OpenShift 4.22 gibt es einen direkten Weg über **Ecosystem → Helm → Helm Releases → Create → Helm chart URL**, etwa mit `https://mbuechner.github.io/entityfacts-ng/entityfacts-ng-0.4.9.tgz`. [Helm in der OpenShift-Konsole](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/building_applications/working-with-helm-charts)
+3. **Chart öffnen.** In der Developer-Perspektive unter **+Add → Helm Chart** nach `entityfacts-ng` suchen und **Create** wählen. Fehlt der Eintrag, unter **Helm → Repositories → Create** ein Repository für das Projekt anlegen. Es heißt `entityfacts-ng` und hat die URL `https://mbuechner.github.io/entityfacts-ng/`. Ab OpenShift 4.22 gibt es einen direkten Weg über **Ecosystem → Helm → Helm Releases → Create → Helm chart URL**, etwa mit `https://mbuechner.github.io/entityfacts-ng/entityfacts-ng-0.4.10.tgz`. [Helm in der OpenShift-Konsole](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/building_applications/working-with-helm-charts)
 4. **Release installieren.** Als **Release Name** `daily` eintragen. In der **YAML View** die Route einschalten und `refresh.image` leer lassen. Damit folgt der CronJob beim nächsten Helm-Upgrade dem neuen Chart. Bei der Installation per Paket-URL führt **Next** zu diesem Editor. Mit **Create** bzw. **Install** abschließen.
 
    ```yaml
@@ -82,7 +82,7 @@ curl -fsS "https://$host/dumps/"
 
 ## Runner im Cluster bauen
 
-Das veröffentlichte Chart enthält den geprüften Git-Commit seines Release-Tags. Bei einer Installation direkt aus dem Quellcode verwendet OpenShift den Tag zur Chart-Version, etwa `v0.4.9` für `version: 0.4.9`. Das Feld `appVersion` bezeichnet die enthaltene Softwareversion. Die BuildConfig `ef-daily-rb` baut mit Maven und Java 25 für die Architektur des Build-Knotens. Runner-Pods brauchen dieselbe Architektur. Der ImageStream `ef-daily` erhält einen Runner-Tag für Quelle und Version. Ist er bereits vorhanden, prüft Helm den Start des Images erneut. [Containerfile für den Runner](../../runner/Containerfile.source) · [Git als Build-Quelle in OpenShift](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/builds_using_buildconfig/creating-build-inputs)
+Das veröffentlichte Chart enthält den geprüften Git-Commit seines Release-Tags. Bei einer Installation direkt aus dem Quellcode verwendet OpenShift den Tag zur Chart-Version, etwa `v0.4.10` für `version: 0.4.10`. Das Feld `appVersion` bezeichnet die enthaltene Softwareversion. Die BuildConfig `ef-daily-rb` baut mit Maven und Java 25 für die Architektur des Build-Knotens. Runner-Pods brauchen dieselbe Architektur. Der ImageStream `ef-daily` erhält einen Runner-Tag für Quelle und Version. Ist er bereits vorhanden, prüft Helm den Start des Images erneut. [Containerfile für den Runner](../../runner/Containerfile.source) · [Git als Build-Quelle in OpenShift](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/builds_using_buildconfig/creating-build-inputs)
 
 **Eigenen Git-Server verwenden.** Unter `refresh.runnerBuild.gitURI` die Clone-URL des Spiegels eintragen. Das Repository muss den Commit des Charts enthalten. Bei einem privaten Repository zusätzlich unter `refresh.runnerBuild.sourceSecret` den Namen eines OpenShift-Clone-Secrets im selben Projekt eintragen. Die drei `.env`-Secrets gehören ausschließlich zum Tageslauf.
 
@@ -114,7 +114,7 @@ refresh:
       cpu: "1"
 ```
 
-Die Werte gelten für neue Jobs und Builds nach dem Upgrade. Die wirksamen Werte stehen unter **Workloads → Pods → Pod → YAML** in `spec.containers[].resources`. Der Container `refresh` erstellt Dump und Index. Seine Obergrenze für temporären Speicher beträgt `12Gi`. Der separate Container `docker-build` packt den Index ins Service-Image und hat dafür `32Gi`.
+Die Werte gelten für neue Jobs und Builds nach dem Upgrade. Die wirksamen Werte stehen unter **Workloads → Pods → Pod → YAML** in `spec.containers[].resources`. Der Container `refresh` erstellt Dump und Index. Seine Obergrenze für temporären Speicher beträgt `12Gi`. Der separate Container `docker-build` packt den Index ins Service-Image und hat dafür `64Gi`.
 
 ## Was wird freigegeben?
 
@@ -153,13 +153,17 @@ Ab 0.4.2 laufen Standardinstallation und OpenShift-Beispiel nach der ersten Ver�
 | Maven-Build des Runners | 100m / auto | 256Mi / 1536Mi | 1Gi / 4Gi |
 | Starttest des Runner-Images | 10m / Projektvorgabe | 32Mi / 128Mi | Projektvorgabe |
 | Tagesjob für Export und Index | 100m / auto | 512Mi / 1536Mi | 8Gi / 12Gi |
-| Build des Service-Images mit Index | 100m / auto | 256Mi / 1Gi | 12Gi / 32Gi |
+| Build des Service-Images mit Index | 100m / auto | 256Mi / 1Gi | 32Gi / 64Gi |
 
 Im lokalen Podman-Test lief der HTTP-Dienst mit dem vollständigen Index bei `200m` CPU und `512Mi` RAM. Nach rund 46 Sekunden war er bereit und lieferte den Testdatensatz. Der gemessene Speicherspitzenwert für Start und Abruf lag bei 241 MiB.
 
 Beim lokalen Vollstand vom 4. Dezember belegten die PICA-Auswahl **1,51 GiB** und der Snappy-Index **5,58 GiB**. Der Runner löscht die PICA-Zwischendatei nach erfolgreichem JSON-LD-Export, bevor er den Index baut. Der gzip-Dump liegt auf dem Dump-PVC.
 
-Der Runner streamt die Indexdateien zum Service-Build. Dort belegen Build-Kontext, Image-Layer und Blob-Cache gleichzeitig temporären Speicher. Bei einem Kontext von **5,59 GiB** überschritt der Build-Pod am 5. Dezember sein Limit von **20 GiB** und wurde mit `Evicted` beendet. Das Chart setzt `refresh.buildResources.limits.ephemeral-storage` deshalb auf **32Gi** als Startwert für den nächsten Volllauf. Den Spitzenverbrauch beim Build messen. Build und parallel laufender Tagesjob fordern zusammen **20 GiB** temporären Speicher an.
+**Warum kann ein 5,59-GiB-Upload das Speicherlimit des Builds sprengen?** Der Runner streamt vier Dateien. Im Build-Pod können der entpackte Kontext (`/tmp/build`), der Container-Speicher von Buildah (`/var/lib/containers`) und die für die Registry vorbereiteten Blobs (`/var/cache/blobs`) gleichzeitig Platz belegen. OpenShift zählt die lokalen `emptyDir`-Volumes zum selben Pod-Limit. Zwei Vollläufe mit je rund 5,59 GiB Eingabe endeten bei `20Gi` und `32Gi` mit `Evicted`. Das Ereignis gibt die überschrittene Grenze an. Eine Aufteilung nach Verzeichnis oder eine exakte Spitze liefert es nicht. [Lokaler Pod-Speicher in Kubernetes](https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/#local-ephemeral-storage)
+
+Die BuildConfig für das Service-Image verwendet `spec.strategy.dockerStrategy.imageOptimizationPolicy: SkipLayers`. Dadurch schreibt Buildah Service-JAR und Indexpaar gemeinsam in einen neuen Layer über dem Java-Basisimage. Im Containerfile steht das große `COPY` zuletzt. Der Tagesjob fordert `8Gi` temporären Speicher an, der Service-Build `32Gi`. Solange beide Pods laufen, benötigen sie zusammen `40Gi` an Requests. Bei einer Projektquote für Limits zählen für diese beiden Pods zusammen `76Gi`. [Build-Strategie in OpenShift](https://docs.redhat.com/en/documentation/openshift_container_platform/4.19/html/builds_using_buildconfig/build-strategies)
+
+**Auf Chart `0.4.9` direkt anwenden.** Unter **Builds → BuildConfigs → ef-<Release> → YAML** im vorhandenen Block `spec.strategy.dockerStrategy` die Zeile `imageOptimizationPolicy: SkipLayers` ergänzen. Unter `spec.resources` nur die beiden Werte für `ephemeral-storage` setzen, bei `requests` auf `32Gi`, bei `limits` auf `64Gi`. Speichern. Der nächste Tagesjob lädt den binären Build-Kontext erneut hoch. Für eine Messung während des Builds im Terminal des Containers `docker-build` mit `du -sh /tmp/build /var/lib/containers/storage /var/cache/blobs` die drei Verzeichnisse vergleichen.
 
 | Ressource | Richtwert und Voraussetzung |
 |---|---|

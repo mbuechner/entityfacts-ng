@@ -111,6 +111,8 @@ class HelmUpgradeIT {
             String cron = workload(manifests, "CronJob", "name: refresh");
             String service = workload(manifests, "Deployment", "name: service");
             String probe = workload(manifests, "Pod", "name: runner-check");
+            assertTrue(binary.contains("\n      imageOptimizationPolicy: SkipLayers\n"), binary);
+            assertFalse(runner.contains("imageOptimizationPolicy: SkipLayers"), runner);
             for (String document : List.of(runner, binary, cron)) {
                 assertEquals("100m", quantity(document, "requests", "cpu"), document);
                 assertEquals(1000, cpuInMillicores(document, "limits"), document);
@@ -123,8 +125,8 @@ class HelmUpgradeIT {
             }
             assertEquals("8Gi", quantity(cron, "requests", "ephemeral-storage"));
             assertEquals("12Gi", quantity(cron, "limits", "ephemeral-storage"));
-            assertEquals("12Gi", quantity(binary, "requests", "ephemeral-storage"));
-            assertEquals("32Gi", quantity(binary, "limits", "ephemeral-storage"));
+            assertEquals("32Gi", quantity(binary, "requests", "ephemeral-storage"));
+            assertEquals("64Gi", quantity(binary, "limits", "ephemeral-storage"));
         }
 
         var custom = new ArrayList<>(command);

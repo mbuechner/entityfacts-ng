@@ -7,7 +7,8 @@ ENV ENTITYFACTS_NG_SNAPSHOT=/data
 ENV ENTITYFACTS_NG_DUMPS=/dumps
 WORKDIR /app
 COPY --chmod=0444 service/target/entityfacts-ng-service.jar /app/entityfacts-ng-service.jar
-COPY --chmod=0444 data/entityfacts.sparkey/records.spi data/entityfacts.sparkey/records.spl /data/
 USER 1001:0
 EXPOSE 8080
 ENTRYPOINT ["java", "-jar", "/app/entityfacts-ng-service.jar"]
+# Keep the large index last, including for local builds with intermediate layers.
+COPY --chmod=0444 data/entityfacts.sparkey/records.spi data/entityfacts.sparkey/records.spl /data/

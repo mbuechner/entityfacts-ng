@@ -30,6 +30,8 @@ spec:
     type: Docker
     dockerStrategy:
       dockerfilePath: Containerfile
+      # Commit the service and its multi-GiB index in one layer above the base image.
+      imageOptimizationPolicy: SkipLayers
       forcePull: true
   output:
     to:

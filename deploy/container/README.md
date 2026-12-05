@@ -9,7 +9,7 @@ Ins Image kommen Amazon Corretto 25 Headless, das gebaute Service-JAR und ein ve
 
 ```sh
 mvn -pl service clean verify
-podman build -f deploy/container/Containerfile -t localhost/entityfacts-ng-service:dev .
+podman build --layers=false -f deploy/container/Containerfile -t localhost/entityfacts-ng-service:dev .
 podman run --rm --read-only --read-only-tmpfs=false \
   --tmpfs /tmp:rw,exec,nosuid,nodev,mode=1777 \
   --volume "$(pwd)/data:/dumps:ro,Z" --cap-drop=ALL --security-opt=no-new-privileges \
