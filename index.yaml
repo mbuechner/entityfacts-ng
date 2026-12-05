@@ -2,10 +2,30 @@ apiVersion: v1
 entries:
   entityfacts-ng:
   - annotations:
+      mbuechner.github.io/source-revision: f4537a5f8bccf0fc8437e64514193512fe09d6ee
+    apiVersion: v2
+    appVersion: 6.0.3
+    created: "2026-12-05T10:39:59.160164592Z"
+    description: Daily GND data publication and read-only Entity Facts JSON-LD service
+      for OpenShift
+    digest: 8f6f6340b45edba60ff4d4b0bd1d004ad84167c979304e1cedf84eed3a5ee19b
+    home: https://github.com/mbuechner/entityfacts-ng
+    kubeVersion: '>=1.27.0-0'
+    maintainers:
+    - name: Michael Büchner
+      url: https://github.com/mbuechner
+    name: entityfacts-ng
+    sources:
+    - https://github.com/mbuechner/entityfacts-ng.git
+    type: application
+    urls:
+    - entityfacts-ng-0.4.6.tgz
+    version: 0.4.6
+  - annotations:
       mbuechner.github.io/source-revision: b0914ed3e8bc8d5f095fdbcd7ebcf91ab5918d26
     apiVersion: v2
     appVersion: 6.0.2
-    created: "2026-12-04T17:19:41.468384989Z"
+    created: "2026-12-05T10:39:59.159489631Z"
     description: Daily GND data publication and read-only Entity Facts JSON-LD service
       for OpenShift
     digest: fbcc22635c5074e04151be176ffbe218d0ba027ea3f5145114ccec8dbb800199
@@ -25,7 +45,7 @@ entries:
       mbuechner.github.io/source-revision: d2131daca6faa6f9204cc19dec0af8f70087f79a
     apiVersion: v2
     appVersion: 6.0.1
-    created: "2026-12-04T17:19:41.467468707Z"
+    created: "2026-12-05T10:39:59.158841164Z"
     description: Daily GND data publication and read-only Entity Facts JSON-LD service
       for OpenShift
     digest: c69de0e4b511f0880ea2d86f9a2521a7c348f7473b13c0a81fcad452e63215fb
@@ -45,7 +65,7 @@ entries:
       mbuechner.github.io/source-revision: 1f1ed396656748ee4b081f1f77faaeb35da886a1
     apiVersion: v2
     appVersion: 6.0.0
-    created: "2026-12-04T17:19:41.466550723Z"
+    created: "2026-12-05T10:39:59.158193336Z"
     description: Daily GND data publication and read-only Entity Facts JSON-LD service
       for OpenShift
     digest: 4ff8167f2b717097e3a42fa56a3fe56bb0b1a6011a986618c5f1cf154944d019
@@ -65,7 +85,7 @@ entries:
       mbuechner.github.io/source-revision: f9406221b17cb0994ff18f61f4a827e30c1baaf0
     apiVersion: v2
     appVersion: 6.0.0
-    created: "2026-12-04T17:19:41.465690565Z"
+    created: "2026-12-05T10:39:59.157524376Z"
     description: Daily GND data publication and read-only Entity Facts JSON-LD service
       for OpenShift
     digest: 8fde655dae9c41735c0e2da148f8afe51e6fd751bc92459cf729c5f0de2a98bf
@@ -85,7 +105,7 @@ entries:
       mbuechner.github.io/source-revision: 7e3c99fd8b04412bae4dc067b7ce00311fd50387
     apiVersion: v2
     appVersion: 6.0.0
-    created: "2026-12-04T17:19:41.464836706Z"
+    created: "2026-12-05T10:39:59.156580507Z"
     description: Daily GND data publication and read-only Entity Facts JSON-LD service
       for OpenShift
     digest: 9ec331a790d9030f90d382519ce6481ba5af93ed173ea868ac7de8760fa1e0c6
@@ -102,7 +122,7 @@ entries:
     - entityfacts-ng-0.4.1.tgz
     version: 0.4.1
   - apiVersion: v2
-    created: "2026-12-04T17:19:41.463951981Z"
+    created: "2026-12-05T10:39:59.155778443Z"
     description: Daily GND data publication and read-only Entity Facts JSON-LD service
       for OpenShift
     digest: 5c1efb54a815ea0607f6084ca06ea6a71ee5350a7f76a22a44aff8724580bc2b
@@ -116,4 +136,4 @@ entries:
     urls:
     - entityfacts-ng-0.4.0.tgz
     version: 0.4.0
-generated: "2026-12-04T17:19:41.462943522Z"
+generated: "2026-12-05T10:39:59.154806006Z"
