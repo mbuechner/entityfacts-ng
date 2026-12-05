@@ -124,7 +124,7 @@ class HelmUpgradeIT {
             assertEquals("8Gi", quantity(cron, "requests", "ephemeral-storage"));
             assertEquals("12Gi", quantity(cron, "limits", "ephemeral-storage"));
             assertEquals("12Gi", quantity(binary, "requests", "ephemeral-storage"));
-            assertEquals("20Gi", quantity(binary, "limits", "ephemeral-storage"));
+            assertEquals("32Gi", quantity(binary, "limits", "ephemeral-storage"));
         }
 
         var custom = new ArrayList<>(command);

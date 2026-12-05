@@ -102,4 +102,4 @@ refresh:
       # Use the same project policy for the daily service-image build.
       cpu: auto
       memory: 1Gi
-      ephemeral-storage: 20Gi
+      ephemeral-storage: 32Gi
