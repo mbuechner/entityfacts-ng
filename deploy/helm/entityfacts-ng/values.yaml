@@ -46,9 +46,12 @@ refresh:
     sourceSecret: ""
     # Maximum build duration. The pull check gets another five minutes for kubelet retries.
     timeoutSeconds: 1800
-    # Override individual requests or limits for the Maven build. Requests default
-    # to 100m CPU, 256Mi memory and 1Gi disk. Limits are 1536Mi memory and 4Gi disk.
-    resources: {}
+    # The Maven build requests 100m CPU, 256Mi memory and 1Gi disk by default.
+    # Auto uses the project's per-build CPU maximum. Without a maximum, the
+    # fallback is one CPU or a higher namespace default. Set a quantity to override.
+    resources:
+      limits:
+        cpu: auto
   schedule: "0 1 * * *"
   timeZone: Etc/UTC
   suspend: false
@@ -96,5 +99,7 @@ refresh:
       memory: 256Mi
       ephemeral-storage: 12Gi
     limits:
+      # Use the same project policy for the daily service-image build.
+      cpu: auto
       memory: 1Gi
       ephemeral-storage: 20Gi

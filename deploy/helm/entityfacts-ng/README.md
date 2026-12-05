@@ -90,7 +90,28 @@ Das veröffentlichte Chart enthält den geprüften Git-Commit seines Release-Tag
 
 **Helm meldet ein Timeout.** Unter **Builds → Builds** den Status von `ef-daily-rb` prüfen. Bei `Running` den Build fertiglaufen lassen. Bei `Failed` die Ursache im Build-Log beheben. Sobald der vorherige Helm-Vorgang beendet ist, das Upgrade mit derselben Chart-Version wiederholen. Der Cluster verwendet ein bereits gebautes Image weiter. Per CLI zeigt `oc logs -f bc/ef-daily-rb` den Build. Der Installationsbefehl oben gibt Helm 45 Minuten.
 
-**Build-Pod wegen CPU abgelehnt?** Chart 0.4.1 forderte beim Runner-Build `500m` an. Bei einem Containerlimit von `200m` lehnt OpenShift den Pod einschließlich seiner Init-Container ab. In **Builds → Builds** den betroffenen Build öffnen. Hängt er bei `New` oder `Pending` mit dieser Fehlermeldung, unter **Actions → Cancel Build** abbrechen. Bei `Failed` oder `Error` kann das Upgrade direkt starten. Unter **Helm → Helm Releases → Upgrade** Version **0.4.6** wählen. In der YAML-Ansicht alte Ressourcen-Overrides aus `resources`, `refresh.resources`, `refresh.buildResources` und `refresh.runnerBuild.resources` entfernen, wenn die neuen Standardwerte gelten sollen. Das alte OpenShift-Beispiel aktivierte außerdem den HPA mit zwei Repliken. Für eine Replik `autoscaling.enabled: false` und `replicaCount: 1` verwenden. [Build-Ressourcen in OpenShift](https://docs.redhat.com/en/documentation/openshift_container_platform/4.18/html/builds_using_buildconfig/advanced-build-operations)
+**Build-Pod wegen CPU abgelehnt?** Chart 0.4.1 forderte beim Runner-Build `500m` an. Bei einem Containerlimit von `200m` lehnt OpenShift den Pod einschließlich seiner Init-Container ab. In **Builds → Builds** den betroffenen Build öffnen. Hängt er bei `New` oder `Pending` mit dieser Fehlermeldung, unter **Actions → Cancel Build** abbrechen. Bei `Failed` oder `Error` kann das Upgrade direkt starten. Beim Upgrade alte Ressourcen-Overrides aus `resources`, `refresh.resources`, `refresh.buildResources` und `refresh.runnerBuild.resources` entfernen, wenn die neuen Standardwerte gelten sollen. Das alte OpenShift-Beispiel aktivierte außerdem den HPA mit zwei Repliken. Für eine Replik `autoscaling.enabled: false` und `replicaCount: 1` verwenden. [Build-Ressourcen in OpenShift](https://docs.redhat.com/en/documentation/openshift_container_platform/4.18/html/builds_using_buildconfig/advanced-build-operations)
+
+### CPU für Builds einstellen
+
+Mit `limits.cpu: auto` liest Helm bei Installation und Upgrade die `LimitRange`-Objekte des Projekts. Für jeden Build wählt es das kleinste geltende `max.cpu` von Container und Pod. Stehen in der Range `default.cpu: 200m` und `max.cpu: 2`, kann der Build bei freier Kapazität bis zu zwei Kerne nutzen. Bei `max.cpu: 200m` bleiben es 200 Millikerne. Der CPU-Request beginnt bei `100m`. Helm passt ihn an die Mindest- und Höchstwerte an. Verlangt das Projekt ein bestimmtes Verhältnis von Limit zu Request, reserviert Helm gerade genug CPU für das zulässige Maximum. Bei zwei Kernen und Verhältnis vier sind das `500m`. Gibt es ausschließlich ein Verhältnis, ergibt sich das Limit aus Request × Verhältnis. Ohne Obergrenze verwendet Helm einen Kern oder einen höheren Container-Standardwert. [Kubernetes LimitRange](https://kubernetes.io/docs/concepts/policy/limit-range/)
+
+Die Automatik braucht die Berechtigung `list` für `limitranges` im Projekt. Prüfen mit `oc auth can-i list limitranges`; die Werte zeigt `oc describe limitrange`. Eine `ResourceQuota` gilt für alle Workloads im Projekt zusammen. OpenShift prüft beim Start des Build-Pods, ob genug Quote frei ist. `oc describe resourcequota` zeigt den aktuellen Verbrauch. [Kubernetes ResourceQuota](https://kubernetes.io/docs/concepts/policy/resource-quotas/)
+
+**Feste Limits setzen.** Unter **Helm → Helm Releases → daily → Upgrade → YAML** die folgenden Werte in den bestehenden `refresh`-Abschnitt übernehmen. Ein fester Wert überspringt die automatische Ermittlung für den jeweiligen Build. Ohne Leserecht auf `limitranges` beide Werte setzen. Die manuelle Einstellung funktioniert bereits mit Chart `0.4.6`. Ohne Override übernimmt diese Version den Projektstandard.
+
+```yaml
+refresh:
+  runnerBuild:           # ef-daily-rb: Maven baut den Runner
+    resources:
+      limits:
+        cpu: "1"
+  buildResources:        # ef-daily: Tagesbuild packt Service und Index
+    limits:
+      cpu: "1"
+```
+
+Die Werte gelten für neu gestartete Builds. Ein bereits gebauter Runner wird für dieselbe Softwareversion wiederverwendet. Der tägliche Service-Build übernimmt das Limit beim nächsten Lauf. Die wirksamen Werte stehen unter **Workloads → Pods → Build-Pod → YAML** in `spec.containers[].resources`.
 
 ## Was wird freigegeben?
 
@@ -121,15 +142,15 @@ Für ein Upgrade den Installationsbefehl zwischen zwei Tagesläufen erneut ausf�
 
 ## Speicher, Fristen und Monitoring
 
-Ab 0.4.2 laufen Standardinstallation und OpenShift-Beispiel nach der ersten Veröffentlichung mit einer Service-Replik. Ein Request reserviert Kapazität für die Planung. Das Limit begrenzt den Verbrauch. Das Chart lässt das CPU-Limit offen, damit die Build-Pods freie CPU nutzen können. Gibt das Projekt wie im Beispiel oben `200m` vor, gilt dieses Limit.
+Ab 0.4.2 laufen Standardinstallation und OpenShift-Beispiel nach der ersten Veröffentlichung mit einer Service-Replik. Ein Request reserviert Kapazität für die Planung. Das Limit begrenzt den Verbrauch. Die Tabelle zeigt die Standardwerte vor Anwendung der Projektgrenzen.
 
-| Workload | CPU-Request | RAM Request / Limit | Temporärer Speicher Request / Limit |
+| Workload | CPU Request / Limit | RAM Request / Limit | Temporärer Speicher Request / Limit |
 |---|---:|---:|---:|
-| HTTP-Dienst und kurzlebiger Test des neuen Service-Images | 50m | 256Mi / 512Mi | Projektvorgabe |
-| Maven-Build des Runners | 100m | 256Mi / 1536Mi | 1Gi / 4Gi |
-| Starttest des Runner-Images | 10m | 32Mi / 128Mi | Projektvorgabe |
-| Tagesjob für Export und Index | 100m | 512Mi / 1536Mi | 8Gi / 12Gi |
-| Build des Service-Images mit Index | 100m | 256Mi / 1Gi | 12Gi / 20Gi |
+| HTTP-Dienst und kurzlebiger Test des neuen Service-Images | 50m / Projektvorgabe | 256Mi / 512Mi | Projektvorgabe |
+| Maven-Build des Runners | 100m / auto | 256Mi / 1536Mi | 1Gi / 4Gi |
+| Starttest des Runner-Images | 10m / Projektvorgabe | 32Mi / 128Mi | Projektvorgabe |
+| Tagesjob für Export und Index | 100m / Projektvorgabe | 512Mi / 1536Mi | 8Gi / 12Gi |
+| Build des Service-Images mit Index | 100m / auto | 256Mi / 1Gi | 12Gi / 20Gi |
 
 Im lokalen Podman-Test lief der HTTP-Dienst mit dem vollständigen Index bei `200m` CPU und `512Mi` RAM. Nach rund 46 Sekunden war er bereit und lieferte den Testdatensatz. Der gemessene Speicherspitzenwert für Start und Abruf lag bei 241 MiB.
 
