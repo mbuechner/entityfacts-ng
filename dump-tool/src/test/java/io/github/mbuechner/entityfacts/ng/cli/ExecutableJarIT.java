@@ -551,7 +551,7 @@ class ExecutableJarIT {
     }
 
     @Test
-    void opensTheConfiguredCommonsCacheInTheOnlineJar() throws Exception {
+    void opensAndCleansTheConfiguredCommonsCacheInTheOnlineJar() throws Exception {
         // A nonmatching record opens the production resources without issuing MySQL or Commons lookups.
         writeInput(List.of(EXCLUDED));
         Files.writeString(directory.resolve(".env"), """
@@ -571,6 +571,17 @@ class ExecutableJarIT {
         assertTrue(summary.contains("Wikimedia 0 HTTP requests"), summary);
         assertTrue(summary.contains("SQLite active"), summary);
         assertTrue(Files.isRegularFile(cache));
+        // The next run must remove expired rows even when the input never references their titles.
+        try (var db = java.sql.DriverManager.getConnection("jdbc:sqlite:" + cache);
+             var seed = db.createStatement()) {
+            seed.executeUpdate("""
+                    INSERT INTO commons_metadata (title, image_info_json, fetched_at_ms)
+                    VALUES ('File:Unused.jpg', NULL, 0)
+                    """);
+        }
+        var next = run(Map.of());
+        assertEquals(0, next.exit(), next.errors());
+        assertTrue(next.errors().contains("Wikimedia 0 HTTP requests"), next.errors());
         try (var db = java.sql.DriverManager.getConnection("jdbc:sqlite:" + cache);
              var query = db.createStatement(); var rows = query.executeQuery("SELECT COUNT(*) FROM commons_metadata")) {
             assertTrue(rows.next());

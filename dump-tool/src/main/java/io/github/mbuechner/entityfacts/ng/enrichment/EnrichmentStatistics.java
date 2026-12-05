@@ -93,7 +93,7 @@ public final class EnrichmentStatistics {
     }
 
     /**
-     * Counts titles after combining cached and remote answers, including usable stale metadata.
+     * Counts titles after combining fresh cached metadata and remote answers.
      * @param found requested titles with metadata
      * @param missing requested titles without usable metadata
      */

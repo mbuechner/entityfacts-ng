@@ -95,6 +95,18 @@ Die Kommandozeile hat Vorrang, danach folgen direkte Prozessvariablen, die unter
 
 Der Splitter wählt anhand von PICA `002@` das Metamorph-Mapping. MySQL ergänzt LOD-Links, SQLite speichert Antworten von Wikimedia Commons inklusive Negativtreffern über mehrere Läufe. Der nächste Job kann nach einem Abbruch mit demselben Cache weiterarbeiten. `--offline` verwendet leere Anreicherungsantworten. [Splitter](src/main/resources/gnd_type_splitter.xml) · [Mapping-Regeln](src/main/resources/v1)
 
+Mit leerem Cache fragt der erste Online-Export alle benötigten Commons-Titel ab. Für jedes gefundene Bild bestimmt der kanonische Dateititel per CRC32 einen festen UTC-Tag im Zyklus von `COMMONS_CACHE_TTL_DAYS` Tagen. Bei den voreingestellten 30 Tagen wird so täglich im Mittel rund ein Dreißigstel der Bildmetadaten fällig.
+
+Wird `File:Beispiel.jpg` am 5. Dezember 2026 erstmals geladen, ist es am 21. Dezember ab 00:00 UTC wieder fällig. Bestätigt Commons es an diesem Tag, folgt der nächste Termin am 20. Januar 2027. Ein zweiter Lauf am 21. Dezember verwendet die bestätigte Antwort aus dem Cache.
+
+Vor dem ersten PICA-Block löscht der Online-Export fällige Einträge. Nach ausgefallenen Läufen können mehrere Tage zusammenkommen. Die konfigurierte Frist begrenzt zugleich das Höchstalter seit der letzten Bestätigung. Bei einer Bild-TTL von einem Tag gilt eine Frist von genau 24 Stunden. Für ausdrücklich fehlende Dateien gilt immer die separate Frist `COMMONS_CACHE_MISSING_TTL_DAYS` (Standard 24 Stunden). Eine Löschung bei Commons wird bei der nächsten Abfrage sichtbar.
+
+Läuft die Frist während des Exports ab, fragt der Export den Titel beim nächsten Vorkommen erneut ab. Fehlt der Titel in einer erfolgreichen API-Antwort, entfällt das Bild für diesen Datensatz. Der Zeitstempel bleibt unverändert, beim nächsten Vorkommen folgt eine neue Abfrage. Ein endgültiger API-Fehler bricht den Lauf ab.
+
+Ein PICA-Block umfasst bis zu 1.024 ausgewählte Datensätze (`BATCH_SIZE`). Er endet früher, sobald die Rohdaten zusammen 1.048.576 Zeichen erreichen oder die Eingabe endet. Der letzte Datensatz bleibt vollständig.
+
+Pro Block bündelt der Export die noch abzufragenden Dateititel. Bei `COMMONS_BATCH_SIZE=50` ergeben 53 verschiedene offene Titel zwei Anfragen mit 50 und 3 Titeln. Auch ein einzelner Titel wird im selben Block abgefragt. Für Anfragen gilt der konfigurierte Mindestabstand, bei Wiederholungen zusätzlich die jeweilige Wartezeit. [Cache- und HTTP-Einstellungen](../jobs/jsonld/.env.example)
+
 Bei mehreren Fotos pro GND-ID prüft der Exporter nur die erste nichtleere Bild-URL in der Sortierreihenfolge der LOD-Datenbank. Liefert Wikimedia Commons dafür einen nichtleeren Lizenzcode (`extmetadata.License`), erscheint das Foto als einzelnes `depiction`-Objekt. Fehlt der Code, entfällt `depiction` auch dann, wenn eine `LicenseUrl` vorliegt oder ein späteres Foto einen Code hat.
 
 Wiederholbare Felder sind bei jedem Vorkommen Arrays. Eine einzelne Wirkungszeit steht als `"periodOfActivity": ["2018"]` im Dump. `dateOfBirthAndDeath` enthält ein Array von Strings, `location` ein Array von Feature-Objekten. Die Reihenfolge folgt den PICA-Feldern. Fehlt die Angabe, entfällt das Feld. Das gilt auch für Beziehungsangaben in `relationship` und Filmportal-Einträge in `sameAs`.

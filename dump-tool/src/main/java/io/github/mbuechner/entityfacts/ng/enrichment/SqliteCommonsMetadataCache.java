@@ -7,6 +7,7 @@ package io.github.mbuechner.entityfacts.ng.enrichment;
 
 import java.io.Closeable;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
@@ -18,9 +19,11 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Objects;
+import java.util.zip.CRC32;
 
 import io.github.mbuechner.entityfacts.ng.io.FileLocations;
 
@@ -28,13 +31,14 @@ import io.github.mbuechner.entityfacts.ng.io.FileLocations;
  * Persistent storage for Commons answers shared across dump runs. Each row stores a normalized
  * {@code File:} title, the original {@code imageinfo} JSON array and its fetch time. An additional
  * column holds the nanoseconds within each epoch millisecond, defaulting to zero for legacy rows.
- * SQL {@code NULL}
+ * A positive answer can also carry its next scheduled UTC refresh day. SQL {@code NULL} metadata
  * records an explicitly missing page. An absent row means there is no cached answer.
  *
  * <p>An instance owns one SQLite connection. Synchronized access serializes use of that
  * connection. Separate processes can read and write the same file using SQLite's WAL mode.
  */
 public final class SqliteCommonsMetadataCache implements Closeable {
+    private static final long SECONDS_PER_DAY = 86_400L;
     private static final int READ_BATCH_SIZE = 500;
     private static final int SQLITE_BUSY = 5;
     private static final String SCHEMA = """
@@ -42,16 +46,18 @@ public final class SqliteCommonsMetadataCache implements Closeable {
                 title TEXT PRIMARY KEY NOT NULL,
                 image_info_json TEXT,
                 fetched_at_ms INTEGER NOT NULL,
-                fetched_at_subms_ns INTEGER NOT NULL DEFAULT 0
+                fetched_at_subms_ns INTEGER NOT NULL DEFAULT 0,
+                refresh_day INTEGER
             ) WITHOUT ROWID
             """;
     private static final String UPSERT = """
-            INSERT INTO commons_metadata (title, image_info_json, fetched_at_ms, fetched_at_subms_ns)
-            VALUES (?, ?, ?, ?)
+            INSERT INTO commons_metadata (title, image_info_json, fetched_at_ms, fetched_at_subms_ns, refresh_day)
+            VALUES (?, ?, ?, ?, ?)
             ON CONFLICT(title) DO UPDATE SET
                 image_info_json = excluded.image_info_json,
                 fetched_at_ms = excluded.fetched_at_ms,
-                fetched_at_subms_ns = excluded.fetched_at_subms_ns
+                fetched_at_subms_ns = excluded.fetched_at_subms_ns,
+                refresh_day = excluded.refresh_day
             WHERE (excluded.fetched_at_ms, excluded.fetched_at_subms_ns)
                >= (commons_metadata.fetched_at_ms, commons_metadata.fetched_at_subms_ns)
             """;
@@ -60,12 +66,19 @@ public final class SqliteCommonsMetadataCache implements Closeable {
      * One definitive answer from Commons.
      * @param imageInfoJson original imageinfo array, or null for an explicitly missing page
      * @param fetchedAt instant when the answer was received
+     * @param refreshDay next scheduled UTC epoch day, or null when only the age limit applies
      */
-    record Entry(String imageInfoJson, Instant fetchedAt) {
+    record Entry(String imageInfoJson, Instant fetchedAt, Long refreshDay) {
+        /** Creates an answer subject only to the age limit, such as a confirmed missing page. */
+        Entry(String imageInfoJson, Instant fetchedAt) {
+            this(imageInfoJson, fetchedAt, null);
+        }
+
         /**
          * Associates an answer with the time used for expiration and conflict resolution.
          * @param imageInfoJson serialized imageinfo array or null
          * @param fetchedAt time of the fetch
+         * @param refreshDay optional scheduled UTC epoch day
          * @throws NullPointerException if the fetch time is absent
          */
         Entry {
@@ -80,8 +93,32 @@ public final class SqliteCommonsMetadataCache implements Closeable {
          * @return true while the expiry instant is strictly in the future
          */
         boolean isFresh(Instant now, Duration hitTtl, Duration missingTtl) {
-            return fetchedAt.plus(imageInfoJson == null ? missingTtl : hitTtl).isAfter(now);
+            return (refreshDay == null || !usesRefreshDays(hitTtl) || utcDay(now) < refreshDay)
+                    && fetchedAt.plus(imageInfoJson == null ? missingTtl : hitTtl).isAfter(now);
         }
+    }
+
+    private static long utcDay(Instant instant) {
+        return Math.floorDiv(instant.getEpochSecond(), SECONDS_PER_DAY);
+    }
+
+    private static boolean usesRefreshDays(Duration ttl) {
+        return ttl.toDays() > 1 && ttl.getNano() == 0 && ttl.getSeconds() % SECONDS_PER_DAY == 0;
+    }
+
+    /**
+     * Assigns a canonical file title a recurring day in each UTC cycle. Asking for the next
+     * occurrence strictly after the fetch day keeps a second run on the same day a cache hit.
+     * One-day and fractional-day lifetimes use the precise age limit alone.
+     */
+    static Long nextRefreshDay(String canonicalTitle, Instant fetchedAt, Duration hitTtl) {
+        if (!usesRefreshDays(hitTtl)) return null;
+        long days = hitTtl.toDays();
+        var hash = new CRC32();
+        hash.update(canonicalTitle.getBytes(StandardCharsets.UTF_8));
+        long today = utcDay(fetchedAt);
+        long daysUntilSlot = days - Math.floorMod(today - hash.getValue(), days);
+        return today + daysUntilSlot;
     }
 
     private final Connection connection;
@@ -111,13 +148,15 @@ public final class SqliteCommonsMetadataCache implements Closeable {
                 // must not both attempt to add the same column to a legacy cache.
                 schema.execute("BEGIN IMMEDIATE");
                 schema.execute(SCHEMA);
-                boolean needsMigration;
-                try (var column = schema.executeQuery("SELECT 1 FROM pragma_table_info('commons_metadata') "
-                        + "WHERE name = 'fetched_at_subms_ns'")) {
-                    needsMigration = !column.next();
+                var columns = new HashSet<String>();
+                try (var info = schema.executeQuery("SELECT name FROM pragma_table_info('commons_metadata')")) {
+                    while (info.next()) columns.add(info.getString(1));
                 }
-                if (needsMigration) {
+                if (!columns.contains("fetched_at_subms_ns")) {
                     schema.execute("ALTER TABLE commons_metadata ADD COLUMN fetched_at_subms_ns INTEGER NOT NULL DEFAULT 0");
+                }
+                if (!columns.contains("refresh_day")) {
+                    schema.execute("ALTER TABLE commons_metadata ADD COLUMN refresh_day INTEGER");
                 }
                 schema.execute("COMMIT");
             } catch (SQLException failure) {
@@ -126,6 +165,36 @@ public final class SqliteCommonsMetadataCache implements Closeable {
             }
         } catch (SQLException failure) {
             throw new IOException("Failed to open the SQLite cache: " + path, failure);
+        }
+    }
+
+    /**
+     * Removes answers due by their scheduled UTC day or age limit at the start of an export.
+     * @param now reference time shared by both expiry checks
+     * @param hitTtl lifetime of image metadata
+     * @param missingTtl lifetime of a confirmed absence
+     * @return number of deleted entries
+     * @throws IOException if SQLite cannot complete the deletion
+     */
+    public synchronized int removeExpired(Instant now, Duration hitTtl, Duration missingTtl) throws IOException {
+        String sql = """
+                DELETE FROM commons_metadata
+                WHERE (image_info_json IS NOT NULL AND (fetched_at_ms, fetched_at_subms_ns) <= (?, ?))
+                   OR (image_info_json IS NULL     AND (fetched_at_ms, fetched_at_subms_ns) <= (?, ?))
+                   OR (? AND refresh_day <= ?)
+                """;
+        Instant hitCutoff = now.minus(hitTtl);
+        Instant missingCutoff = now.minus(missingTtl);
+        try (var delete = connection.prepareStatement(sql)) {
+            delete.setLong(1, hitCutoff.toEpochMilli());
+            delete.setInt(2, hitCutoff.getNano() % 1_000_000);
+            delete.setLong(3, missingCutoff.toEpochMilli());
+            delete.setInt(4, missingCutoff.getNano() % 1_000_000);
+            delete.setBoolean(5, usesRefreshDays(hitTtl));
+            delete.setLong(6, utcDay(now));
+            return delete.executeUpdate();
+        } catch (SQLException failure) {
+            throw new IOException("Failed to remove expired Commons metadata from the SQLite cache", failure);
         }
     }
 
@@ -141,14 +210,16 @@ public final class SqliteCommonsMetadataCache implements Closeable {
         for (int start = 0; start < keys.size(); start += READ_BATCH_SIZE) {
             var group = keys.subList(start, Math.min(start + READ_BATCH_SIZE, keys.size()));
             String placeholders = String.join(",", Collections.nCopies(group.size(), "?"));
-            String sql = "SELECT title, image_info_json, fetched_at_ms, fetched_at_subms_ns "
+            String sql = "SELECT title, image_info_json, fetched_at_ms, fetched_at_subms_ns, refresh_day "
                     + "FROM commons_metadata WHERE title IN (" + placeholders + ")";
             try (var query = connection.prepareStatement(sql)) {
                 for (int i = 0; i < group.size(); i++) query.setString(i + 1, group.get(i));
                 try (var rows = query.executeQuery()) {
                     while (rows.next()) {
                         var fetchedAt = Instant.ofEpochMilli(rows.getLong(3)).plusNanos(rows.getInt(4));
-                        entries.put(rows.getString(1), new Entry(rows.getString(2), fetchedAt));
+                        long day = rows.getLong(5);
+                        Long refreshDay = rows.wasNull() ? null : day;
+                        entries.put(rows.getString(1), new Entry(rows.getString(2), fetchedAt, refreshDay));
                     }
                 }
             } catch (SQLException failure) {
@@ -173,6 +244,7 @@ public final class SqliteCommonsMetadataCache implements Closeable {
                 write.setString(2, entry.imageInfoJson());
                 write.setLong(3, entry.fetchedAt().toEpochMilli());
                 write.setInt(4, entry.fetchedAt().getNano() % 1_000_000);
+                write.setObject(5, entry.refreshDay());
                 write.addBatch();
             }
             connection.setAutoCommit(false);

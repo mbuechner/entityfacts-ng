@@ -22,6 +22,8 @@ import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -56,6 +58,130 @@ class CommonsMetadataPersistenceTest {
     @AfterEach
     void stopServer() {
         server.stop(0);
+    }
+
+    @Test
+    void removesHitsAndMissesAtTheirOwnExpiryAndKeepsNewerAnswersAcrossRestart() throws Exception {
+        Path database = directory.resolve("commons.sqlite");
+        Instant now = Instant.parse("2026-03-01T12:00:00.123456789Z");
+        Instant hitCutoff = now.minus(HIT_TTL);
+        Instant missingCutoff = now.minus(MISSING_TTL);
+        var freshHit = new SqliteCommonsMetadataCache.Entry(NEW_IMAGE_INFO, hitCutoff.plusNanos(1));
+        var freshMiss = new SqliteCommonsMetadataCache.Entry(null, missingCutoff.plusNanos(1));
+        var entries = Map.of(
+                "File:Expired.jpg", new SqliteCommonsMetadataCache.Entry(OLD_IMAGE_INFO, hitCutoff),
+                "File:Expired missing.jpg", new SqliteCommonsMetadataCache.Entry(null, missingCutoff),
+                "File:Fresh.jpg", freshHit,
+                "File:Fresh missing.jpg", freshMiss);
+        try (var cache = new SqliteCommonsMetadataCache(database)) {
+            cache.putAll(entries);
+            assertEquals(2, cache.removeExpired(now, HIT_TTL, MISSING_TTL));
+            assertEquals(0, cache.removeExpired(now, HIT_TTL, MISSING_TTL));
+        }
+        try (var reopened = new SqliteCommonsMetadataCache(database)) {
+            assertEquals(Map.of("File:Fresh.jpg", freshHit, "File:Fresh missing.jpg", freshMiss),
+                    reopened.getAll(entries.keySet()));
+        }
+    }
+
+    @Test
+    void spreadsColdCacheAcrossTwoCyclesAndRefreshesAnAliasWithItsTarget() throws Exception {
+        Path database = directory.resolve("commons.sqlite");
+        Duration ttl = Duration.ofDays(3);
+        Instant firstMidnight = Instant.parse("2026-05-01T00:00:00Z");
+        var clock = new AtomicReference<>(firstMidnight.plus(Duration.ofHours(18)));
+        var settings = new CommonsImages.Settings(50, 0, 5, 0, 1, 1);
+        var images = List.of("C.jpg", "Alias.jpg", "A.jpg");
+        var requests = new CopyOnWriteArrayList<String>();
+        server.createContext("/api", exchange -> {
+            requests.add(titles(exchange));
+            answer(exchange, 200, """
+                    {"query":{"redirects":[{"from":"File:Alias.jpg","to":"File:Original.jpg"}],"pages":{
+                      "1":{"title":"File:C.jpg","imageinfo":%1$s},"2":{"title":"File:Original.jpg","imageinfo":%1$s},
+                      "3":{"title":"File:A.jpg","imageinfo":%1$s}}}}
+                    """.formatted(NEW_IMAGE_INFO));
+        });
+        server.start();
+        try (var cache = new SqliteCommonsMetadataCache(database);
+             var commons = new CommonsImages(endpoint, settings, cache, ttl, MISSING_TTL, statistics, clock::get)) {
+            assertEquals(3, commons.find(images).size());
+        }
+        assertEquals(List.of("File:C.jpg|File:Alias.jpg|File:A.jpg"), requests);
+
+        // The three canonical names have different CRC32 slots. The alias alone would share A.jpg's slot.
+        var dailyRequests = List.of("File:C.jpg", "File:Alias.jpg", "File:A.jpg");
+        for (int day = 1; day <= 6; day++) {
+            Instant midnight = firstMidnight.plus(day, ChronoUnit.DAYS);
+            String expected = dailyRequests.get((day - 1) % dailyRequests.size());
+            try (var cache = new SqliteCommonsMetadataCache(database);
+                 var commons = new CommonsImages(endpoint, settings, cache, ttl, MISSING_TTL, statistics, clock::get)) {
+                clock.set(midnight.minusNanos(1));
+                assertEquals(0, cache.removeExpired(clock.get(), ttl, MISSING_TTL));
+                assertEquals(3, commons.find(images).size());
+                assertEquals(day, requests.size());
+                clock.set(midnight);
+                // Day one crosses midnight after maintenance. The read itself must catch expiry.
+                if (day > 1) {
+                    int dueRows = expected.equals("File:Alias.jpg") ? 2 : 1;
+                    assertEquals(dueRows, cache.removeExpired(midnight, ttl, MISSING_TTL));
+                }
+                assertEquals(3, commons.find(images).size());
+                assertEquals(expected, requests.getLast());
+                assertEquals(0, cache.removeExpired(midnight, ttl, MISSING_TTL));
+                assertEquals(4, commons.find(List.of("C.jpg", "Alias.jpg", "Original.jpg", "A.jpg")).size());
+                assertEquals(day + 1, requests.size());
+            }
+        }
+    }
+
+    @Test
+    void oneDayLifetimeKeepsHitsAndConfirmedMissesForTwentyFourHours() throws Exception {
+        Instant fetched = Instant.parse("2026-03-01T22:17:23.123456789Z");
+        var clock = new AtomicReference<>(fetched);
+        var settings = new CommonsImages.Settings(50, 0, 5, 0, 1, 1);
+        var requests = new CopyOnWriteArrayList<String>();
+        server.createContext("/api", exchange -> {
+            requests.add(titles(exchange));
+            answer(exchange, 200, """
+                    {"query":{"pages":{"1":{"title":"File:A.jpg","imageinfo":%s},
+                       "-1":{"title":"File:Missing.jpg","missing":""}}}}
+                    """.formatted(NEW_IMAGE_INFO));
+        });
+        server.start();
+        Duration ttl = Duration.ofDays(1);
+        var titles = List.of("A.jpg", "Missing.jpg");
+        try (var cache = new SqliteCommonsMetadataCache(directory.resolve("commons.sqlite"));
+             var commons = new CommonsImages(endpoint, settings, cache, ttl, ttl, statistics, clock::get)) {
+            var original = commons.find(titles);
+            assertEquals(1, original.size());
+            clock.set(fetched.plus(ttl).minusNanos(1));
+            assertEquals(0, cache.removeExpired(clock.get(), ttl, ttl));
+            assertEquals(original, commons.find(titles));
+            assertEquals(1, requests.size());
+            clock.set(fetched.plus(ttl));
+            assertEquals(2, cache.removeExpired(clock.get(), ttl, ttl));
+            assertEquals(original, commons.find(titles));
+        }
+        assertEquals(List.of("File:A.jpg|File:Missing.jpg", "File:A.jpg|File:Missing.jpg"), requests);
+    }
+
+    @Test
+    void shorteningTheTtlLimitsAnAlreadyScheduledAnswerToItsExactNewLifetime() throws Exception {
+        Instant fetched = Instant.parse("2026-03-01T20:00:00.123456789Z");
+        Duration shorterTtl = Duration.ofDays(1);
+        Instant cutoff = fetched.plus(shorterTtl);
+        var earlySlot = new SqliteCommonsMetadataCache.Entry(NEW_IMAGE_INFO, fetched, LocalDate.of(2026, 3, 2).toEpochDay());
+        var lateSlot = new SqliteCommonsMetadataCache.Entry(NEW_IMAGE_INFO, fetched, LocalDate.of(2026, 3, 11).toEpochDay());
+        var entries = Map.of("File:Early.jpg", earlySlot, "File:Late.jpg", lateSlot);
+        try (var cache = new SqliteCommonsMetadataCache(directory.resolve("commons.sqlite"))) {
+            cache.putAll(entries);
+            for (var stored : cache.getAll(entries.keySet()).values()) {
+                assertTrue(stored.isFresh(cutoff.minusNanos(1), shorterTtl, MISSING_TTL));
+                assertFalse(stored.isFresh(cutoff, shorterTtl, MISSING_TTL));
+            }
+            assertEquals(0, cache.removeExpired(cutoff.minusNanos(1), shorterTtl, MISSING_TTL));
+            assertEquals(2, cache.removeExpired(cutoff, shorterTtl, MISSING_TTL));
+        }
     }
 
     @Test
@@ -198,8 +324,9 @@ class CommonsMetadataPersistenceTest {
             assertThrows(IOException.class, () -> commons.find(images));
         }
         try (var cache = new SqliteCommonsMetadataCache(database); var commons = client(cache, 1)) {
-            assertEquals("old artist", commons.find(images).get("Retry.jpg").get("Artist"));
-            assertEquals("old artist", commons.find(images).get("Retry.jpg").get("Artist"));
+            // A partial response and an invalid title must neither expose expired metadata nor renew it.
+            assertFalse(commons.find(images).containsKey("Retry.jpg"));
+            assertFalse(commons.find(images).containsKey("Retry.jpg"));
             assertEquals(stale, cache.getAll(List.of("File:Retry.jpg")).get("File:Retry.jpg"));
             var refreshed = commons.find(images);
             assertEquals("new artist", refreshed.get("Retry.jpg").get("Artist"));
@@ -241,11 +368,13 @@ class CommonsMetadataPersistenceTest {
             commons.find(List.of("Alias.jpg", "Alias missing.jpg", "Last.jpg"));
             var stored = cache.getAll(List.of("File:Alias.jpg", "File:First.jpg", "File:Alias missing.jpg",
                     "File:Missing.jpg", "File:Last.jpg"));
-            assertEquals(new SqliteCommonsMetadataCache.Entry(OLD_IMAGE_INFO, firstPage), stored.get("File:Alias.jpg"));
+            assertEquals(OLD_IMAGE_INFO, stored.get("File:Alias.jpg").imageInfoJson());
+            assertEquals(firstPage, stored.get("File:Alias.jpg").fetchedAt());
             assertEquals(new SqliteCommonsMetadataCache.Entry(null, firstPage), stored.get("File:Alias missing.jpg"));
             assertEquals(intervening, stored.get("File:First.jpg"));
             assertEquals(intervening, stored.get("File:Missing.jpg"));
-            assertEquals(new SqliteCommonsMetadataCache.Entry(NEW_IMAGE_INFO, lastPage), stored.get("File:Last.jpg"));
+            assertEquals(NEW_IMAGE_INFO, stored.get("File:Last.jpg").imageInfoJson());
+            assertEquals(lastPage, stored.get("File:Last.jpg").fetchedAt());
         }
     }
 

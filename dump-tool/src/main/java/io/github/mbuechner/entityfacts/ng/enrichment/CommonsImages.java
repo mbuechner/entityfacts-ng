@@ -178,10 +178,14 @@ public final class CommonsImages implements BatchEnrichment.CommonsLookup, AutoC
      * Retains the response time of each continuation page so cached entries expire independently.
      * @param data parsed response or imageinfo array, or null for a confirmed missing page
      * @param receivedAt receipt time of the page that supplied the data
+     * @param canonicalTitle Commons' resolved file title, or null for the enclosing API response
      */
-    private record FetchedJson(JsonNode data, Instant receivedAt) {
-        private SqliteCommonsMetadataCache.Entry cacheEntry() {
-            return new SqliteCommonsMetadataCache.Entry(data == null ? null : data.toString(), receivedAt);
+    private record FetchedJson(JsonNode data, Instant receivedAt, String canonicalTitle) {
+        private SqliteCommonsMetadataCache.Entry cacheEntry(Duration hitTtl) {
+            if (data == null) return new SqliteCommonsMetadataCache.Entry(null, receivedAt);
+            // A redirect and its target refer to the same image and share a refresh date.
+            Long refreshDay = SqliteCommonsMetadataCache.nextRefreshDay(canonicalTitle, receivedAt, hitTtl);
+            return new SqliteCommonsMetadataCache.Entry(data.toString(), receivedAt, refreshDay);
         }
     }
 
@@ -213,7 +217,7 @@ public final class CommonsImages implements BatchEnrichment.CommonsLookup, AutoC
             if (cache != null) {
                 // Commit each answered group so a later network failure leaves earlier fetches reusable.
                 var writes = new HashMap<String, SqliteCommonsMetadataCache.Entry>();
-                refreshed.forEach((title, answer) -> writes.put(title, answer.cacheEntry()));
+                refreshed.forEach((title, answer) -> writes.put(title, answer.cacheEntry(hitTtl)));
                 cache.putAll(writes);
             }
             refreshed.forEach((title, answer) -> {
@@ -237,9 +241,8 @@ public final class CommonsImages implements BatchEnrichment.CommonsLookup, AutoC
     }
 
     /**
-     * Removes fresh hits and fresh confirmed misses from the pending requests. An expired
-     * positive entry stays available if a successful response omits that title. Its timestamp
-     * changes only when Commons supplies a new definitive answer.
+     * Reuses fresh answers. A title can expire after startup maintenance during a long export.
+     * Leave it pending so the export uses only metadata confirmed by the new request.
      */
     private void readCached(Set<String> pending, Map<String, Map<String, String>> metadata) throws IOException {
         Instant now = clock.instant();
@@ -247,6 +250,7 @@ public final class CommonsImages implements BatchEnrichment.CommonsLookup, AutoC
         int negativeHits = 0;
         for (var row : cache.getAll(pending).entrySet()) {
             var entry = row.getValue();
+            if (!entry.isFresh(now, hitTtl, missingTtl)) continue;
             if (entry.imageInfoJson() != null) {
                 try {
                     JsonNode data = JSON.readTree(entry.imageInfoJson());
@@ -255,12 +259,11 @@ public final class CommonsImages implements BatchEnrichment.CommonsLookup, AutoC
                 } catch (JacksonException invalidData) {
                     continue; // Refetch a damaged row without turning it into a confirmed miss.
                 }
+                hits++;
+            } else {
+                negativeHits++;
             }
-            if (entry.isFresh(now, hitTtl, missingTtl)) {
-                pending.remove(row.getKey());
-                if (entry.imageInfoJson() == null) negativeHits++;
-                else hits++;
-            }
+            pending.remove(row.getKey());
         }
         statistics.cacheRead(hits, negativeHits, pending.size());
     }
@@ -349,9 +352,9 @@ public final class CommonsImages implements BatchEnrichment.CommonsLookup, AutoC
             if (title == null || page.has("invalid") || pagesByTitle.containsKey(title)) continue;
             JsonNode data = page.path("imageinfo");
             if (hasMetadata(data)) {
-                pagesByTitle.put(title, new FetchedJson(data, response.receivedAt()));
+                pagesByTitle.put(title, new FetchedJson(data, response.receivedAt(), title));
             } else if (page.has("missing")) {
-                pagesByTitle.put(title, new FetchedJson(null, response.receivedAt()));
+                pagesByTitle.put(title, new FetchedJson(null, response.receivedAt(), title));
             }
         }
     }
@@ -398,7 +401,7 @@ public final class CommonsImages implements BatchEnrichment.CommonsLookup, AutoC
                 if (root == null || !root.isObject()) {
                     throw new IOException("Expected a JSON object in the Commons response");
                 }
-                if (!root.has("error")) return new FetchedJson(root, receivedAt);
+                if (!root.has("error")) return new FetchedJson(root, receivedAt, null);
                 error = root.path("error").path("code").stringValue("unknown API error");
                 retry = error.equals("ratelimited") || error.equals("maxlag");
             }

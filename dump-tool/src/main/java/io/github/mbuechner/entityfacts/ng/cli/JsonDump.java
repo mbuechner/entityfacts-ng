@@ -18,6 +18,7 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -133,7 +134,11 @@ public final class JsonDump {
                  var cache = options.cache().open();
                  var commons = new CommonsImages(options.commonsHttp(), cache, options.cache().hitTtl(),
                          options.cache().missingTtl(), progress.enrichment)) {
-                if (cache != null) progress.cacheOpened();
+                if (cache != null) {
+                    progress.cacheOpened();
+                    int removed = cache.removeExpired(Instant.now(), options.cache().hitTtl(), options.cache().missingTtl());
+                    logger().info("Commons cache maintenance removed {} expired entries.", removed);
+                }
                 var enrichment = new BatchEnrichment(new MysqlLinks(db, progress.enrichment), commons);
                 try {
                     writePicaSource(stream, options, progress, source, enrichment);

@@ -43,7 +43,7 @@ final class DumpCli {
             .addOption(argument(null, "database-username", "NAME", "MySQL username"))
             .addOption(argument(null, "database-password", "PASSWORD", "MySQL password"))
             .addOption(argument(null, "commons-cache-path", "FILE", "SQLite file for Commons image metadata (use an empty value to disable the cache)"))
-            .addOption(argument(null, "commons-cache-ttl-days", "DAYS", "Days to cache image metadata (default: 30)"))
+            .addOption(argument(null, "commons-cache-ttl-days", "DAYS", "Maximum image metadata age in days, with refreshes spread across the cycle (default: 30)"))
             .addOption(argument(null, "commons-cache-missing-ttl-days", "DAYS", "Days to cache confirmed missing images (default: 1)"))
             .addOption(argument(null, "commons-batch-size", "N", "Maximum image titles per Commons request (1 to 50)"))
             .addOption(argument(null, "commons-min-interval-ms", "MS", "Minimum interval between Commons requests in milliseconds"))
