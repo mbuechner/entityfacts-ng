@@ -35,6 +35,8 @@ final class DumpCli {
             .addOption(argument(null, "base-url", "URL", "Public HTTP(S) base URL for document IDs and the JSON-LD context"))
             .addOption(argument("n", "num-records", "N", "Write N matching records at most, or -1 for all (default: 500, -1 for Sparkey)"))
             .addOption(argument("i", "ids", "ID1,ID2", "Select only the specified GND IDs"))
+            .addOption(argument(null, "pica-exclude-status", "CODES",
+                    "Exclude records from PICA output by 008@ $a (comma-separated, default: u,d,zu,zd; empty: keep all statuses)"))
             .addOption(argument(null, "batch-size", "N", "Maximum number of records per enrichment batch (default: 1024)"))
             .addOption(argument(null, "dump-progress-interval-seconds", "SEC", "Report progress every N seconds (default: 30, use 0 for the final summary only)"))
             .addOption(argument(null, "database-url", "JDBC-URL", "MySQL connection URL for LOD enrichment"))

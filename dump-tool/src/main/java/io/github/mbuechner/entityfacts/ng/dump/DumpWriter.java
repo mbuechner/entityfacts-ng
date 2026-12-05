@@ -78,9 +78,10 @@ public final class DumpWriter {
      * @param batchSize maximum selected records in one enrichment lookup
      * @param strictJsonValidation whether every JSON object must have unique property names
      * @param documents public namespace for generated document URLs
+     * @param excludedPicaStatuses exact status codes excluded from raw PICA output
      */
     public record Settings(Format format, String language, long limit, Set<String> ids, int batchSize,
-                           boolean strictJsonValidation, DocumentUris documents) {
+                           boolean strictJsonValidation, DocumentUris documents, Set<String> excludedPicaStatuses) {
         /**
          * Selects records and output format with strict JSON validation.
          * @param format serialization format
@@ -107,12 +108,20 @@ public final class DumpWriter {
             this(format, language, limit, ids, batchSize, strictJsonValidation, DocumentUris.DEFAULT);
         }
 
-        /** Copies the ID filter so selection stays stable during a run. */
+        /** Uses the default GND exclusions for raw PICA output. */
+        public Settings(Format format, String language, long limit, Set<String> ids, int batchSize,
+                        boolean strictJsonValidation, DocumentUris documents) {
+            this(format, language, limit, ids, batchSize, strictJsonValidation, documents,
+                    Set.copyOf(RecordDecoder.DEFAULT_EXCLUDED_STATUSES));
+        }
+
+        /** Copies the filters so selection stays stable during a run. */
         public Settings {
             Objects.requireNonNull(format);
             Objects.requireNonNull(language);
             Objects.requireNonNull(documents);
             ids = Set.copyOf(ids);
+            excludedPicaStatuses = Set.copyOf(excludedPicaStatuses);
             if (limit < -1) throw new IllegalArgumentException("NUM_RECORDS (--num-records) must be -1 or a nonnegative integer");
             if (limit == -1) limit = Long.MAX_VALUE;
             if (batchSize < 1 || batchSize > 65535) throw new IllegalArgumentException("--batch-size must be between 1 and 65535");
@@ -328,11 +337,12 @@ public final class DumpWriter {
                         return null;
                     }
                     counts.recordRead();
-                    record = options.format == Format.PICA ? decoder.decodeForSelection(raw) : decoder.decode(raw);
+                    record = options.format == Format.PICA
+                            ? decoder.decodeForSelection(raw, options.excludedPicaStatuses) : decoder.decode(raw);
                 } catch (RuntimeException | IOException e) {
                     throw new IOException("PICA+ record " + recordNumber + ": " + e.getMessage(), e);
                 }
-                if (record.redirectOrDeletion() || !record.supported()) continue;
+                if (record.excludedByStatus() || !record.supported()) continue;
                 String id = record.gndId();
                 boolean hasId = id != null && !id.isEmpty();
                 if (options.format != Format.PICA && !hasId) continue;

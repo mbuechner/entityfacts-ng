@@ -47,7 +47,9 @@ final class DumpConfigurationReport {
         }
         setting("OUTPUT", settings.required("OUTPUT"));
         setting("FORMAT", export.format().name().toLowerCase(Locale.ROOT));
-        if (export.format() != DumpWriter.Format.PICA) {
+        if (export.format() == DumpWriter.Format.PICA) {
+            setting("PICA_EXCLUDE_STATUS", export.excludedPicaStatuses().isEmpty() ? "none" : settings.required("PICA_EXCLUDE_STATUS"));
+        } else {
             setting("BASE_URL", export.documents().base());
             setting("STRICT_JSON_VALIDATION", export.strictJsonValidation());
         }

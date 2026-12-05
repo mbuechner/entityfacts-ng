@@ -143,6 +143,29 @@ class ExecutableJarIT {
     }
 
     @Test
+    void replacesThePicaStatusExclusionsFromDotenvEnvironmentAndCommandLine() throws Exception {
+        String redirect = record(FAMILY) + "008@ \u001fau\u001e";
+        String split = record(PLACE) + "008@/01 \u001fas\u001e";
+        String partialSplit = record(EVENT) + "008@ \u001fag\u001e";
+        String uppercase = record(PERSON) + "008@ \u001faS\u001e";
+        writeInput(List.of(redirect, split, partialSplit, uppercase));
+        Files.writeString(directory.resolve(".env"), "INPUT=input.pica\nFORMAT=pica\nOUTPUT=-\nPICA_EXCLUDE_STATUS=s, g\n");
+
+        var profile = run(Map.of());
+        assertEquals(0, profile.exit(), profile.errors());
+        assertEquals(redirect + '\u001d' + uppercase + '\u001d', Files.readString(profile.stdout()));
+
+        var override = Map.of("PICA_EXCLUDE_STATUS", "u");
+        var environment = run(override);
+        assertEquals(0, environment.exit(), environment.errors());
+        assertEquals(split + '\u001d' + partialSplit + '\u001d' + uppercase + '\u001d', Files.readString(environment.stdout()));
+
+        var cli = run(override, "--pica-exclude-status=g,u");
+        assertEquals(0, cli.exit(), cli.errors());
+        assertEquals(split + '\u001d' + uppercase + '\u001d', Files.readString(cli.stdout()));
+    }
+
+    @Test
     void runsFromProcessVariablesAloneWhenDotenvIsAbsent() throws Exception {
         writeInput(List.of(record(PERSON), record(EVENT)));
         var result = run(Map.of("INPUT", "input.pica", "FORMAT", "array", "OUTPUT", "-", "OFFLINE", "true", "IDS", EVENT));

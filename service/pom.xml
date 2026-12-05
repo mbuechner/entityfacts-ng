@@ -16,7 +16,7 @@ Project development assisted by OpenAI Codex (GPT-6).
     </parent>
     <groupId>io.github.mbuechner.entityfacts.ng</groupId>
     <artifactId>entityfacts-ng-service</artifactId>
-    <version>6.0.2</version>
+    <version>6.0.3</version>
     <name>entityfacts-ng HTTP Service</name>
 
     <url>https://github.com/mbuechner/entityfacts-ng</url>

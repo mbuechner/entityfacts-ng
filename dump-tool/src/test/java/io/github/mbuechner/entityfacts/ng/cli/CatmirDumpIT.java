@@ -113,6 +113,49 @@ class CatmirDumpIT {
     }
 
     @Test
+    void excludesThePendingRedirectWithTwoPreferredNamesFromDownloadAndDirectJsonLdExport() throws Exception {
+        // Reduced PICA from the 2026-12-05 failure, before the GND change service shortened the redirect.
+        String redirect = """
+                002@ $0Tp3
+                003@ $01198704225
+                007K $agnd$01198704225
+                008@ $au
+                028A $PLy Thi Hai Tran
+                028A $dLy Thi Hai$aTran
+                039I $01137329416
+                """.replace('$', '\u001f').replace('\n', '\u001e');
+        String target = """
+                002@ $0Tp3
+                003@ $01137329416
+                003U $ahttp://d-nb.info/gnd/1137329416
+                007K $agnd$01137329416
+                028A $dThi Hai Ly$aTran
+                """.replace('$', '\u001f').replace('\n', '\u001e');
+        byte[] response = (redirect + '\n' + target + '\n').getBytes(UTF_8);
+        server.createContext("/records", exchange -> answer(exchange, 200, response, response.length));
+        server.start();
+
+        var download = run("--catmir-url", baseUrl + "/records", "--format", "pica", "--output", "-");
+        assertEquals(0, download.exit(), download.log());
+        assertTrue(download.log().contains("PICA_EXCLUDE_STATUS=u,d,zu,zd (default)"), download.log());
+        assertEquals(target + '\u001d', Files.readString(download.stdout()));
+
+        // An explicitly empty status list keeps the redirect in PICA. JSON-LD still skips it.
+        Files.writeString(directory.resolve(".env"), "PICA_EXCLUDE_STATUS=\n");
+        var unfiltered = run("--catmir-url", baseUrl + "/records", "--format", "pica", "--output", "pair.pica");
+        assertEquals(0, unfiltered.exit(), unfiltered.log());
+        assertEquals(redirect + '\u001d' + target + '\u001d', Files.readString(directory.resolve("pair.pica")));
+        var mapped = run("--input", "pair.pica", "--offline", "--strict-json-validation=true", "--output", "-");
+        assertEquals(0, mapped.exit(), mapped.log());
+        assertFalse(mapped.log().contains("PICA_EXCLUDE_STATUS="), mapped.log());
+        var lines = Files.readAllLines(mapped.stdout());
+        assertEquals(1, lines.size());
+        var person = JSON.readTree(lines.getFirst());
+        assertEquals("https://d-nb.info/gnd/1137329416", person.required("@id").asString());
+        assertEquals("Thi Hai Ly Tran", person.required("preferredName").asString());
+    }
+
+    @Test
     void rejectsCatmirWithMappedOutputsBeforeRequestingDataOrOpeningTheTarget() throws Exception {
         var requests = new AtomicInteger();
         server.createContext("/records", exchange -> {

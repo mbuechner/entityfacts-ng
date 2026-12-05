@@ -6,6 +6,7 @@
 package io.github.mbuechner.entityfacts.ng.pica;
 
 import java.util.List;
+import java.util.Set;
 
 import org.metafacture.biblio.pica.DumpPicaDecoder;
 import org.metafacture.framework.MissingIdException;
@@ -17,6 +18,10 @@ import org.metafacture.javaintegration.EventList;
  * the raw selection only needs the type, GND identifier and exclusion status.
  */
 public final class RecordDecoder {
+    /** GND codes for pending redirects/deletions and the shortened records produced after processing. */
+    public static final List<String> DEFAULT_EXCLUDED_STATUSES = List.of("u", "d", "zu", "zd");
+    private static final Set<String> DEFAULT_STATUS_FILTER = Set.copyOf(DEFAULT_EXCLUDED_STATUSES);
+
     // A conventional raw export never needs the event parser.
     private DumpPicaDecoder decoder;
 
@@ -35,7 +40,7 @@ public final class RecordDecoder {
      * @throws IllegalArgumentException if the record identifier is missing or the type is absent or too short
      */
     public PicaRecord decode(String raw) {
-        return decode(raw, false);
+        return decode(raw, false, DEFAULT_STATUS_FILTER);
     }
 
     /**
@@ -47,14 +52,24 @@ public final class RecordDecoder {
      * @throws IllegalArgumentException if the internal ID or a usable type is missing
      */
     public PicaRecord decodeForSelection(String raw) {
-        return decode(raw, true);
+        return decodeForSelection(raw, DEFAULT_STATUS_FILTER);
     }
 
-    private PicaRecord decode(String raw, boolean selectionOnly) {
+    /**
+     * Reads selection metadata for a raw PICA dump with its configured status filter.
+     * @param raw one PICA+ record
+     * @param excludedStatuses exact values of {@code 008@ $a} to exclude, empty to accept all statuses
+     * @return the record with its status evaluated against this filter
+     */
+    public PicaRecord decodeForSelection(String raw, Set<String> excludedStatuses) {
+        return decode(raw, true, excludedStatuses);
+    }
+
+    private PicaRecord decode(String raw, boolean selectionOnly, Set<String> excludedStatuses) {
         String normalized = raw.indexOf('\u001e') >= 0 ? raw
                 : raw.replace("<uf/>", "\u001f").replace("<fe/>", "\u001e").replace("<se/>", "");
         if (selectionOnly) {
-            PicaRecord selected = readSelection(raw, normalized);
+            PicaRecord selected = readSelection(raw, normalized, excludedStatuses);
             if (selected != null) return selected;
         }
         if (decoder == null) decoder = new DumpPicaDecoder();
@@ -68,7 +83,7 @@ public final class RecordDecoder {
         String field = null;
         String type = null;
         String gndId = null;
-        boolean redirectOrDeletion = false;
+        boolean excludedByStatus = false;
         var events = sink.getEvents();
         for (var event : events) {
             switch (event.getType()) {
@@ -83,7 +98,7 @@ public final class RecordDecoder {
                         }
                     } else if ("a".equals(event.getName()) && ("008@".equals(field)
                             || field != null && field.startsWith("008@/"))) {
-                        redirectOrDeletion |= isRedirectOrDeletion(event.getValue());
+                        excludedByStatus |= excludedStatuses.contains(event.getValue());
                     }
                 }
                 default -> { }
@@ -92,18 +107,14 @@ public final class RecordDecoder {
         if (type == null || type.length() < 2) {
             throw new IllegalArgumentException("Missing or short PICA record type (002@ $0)");
         }
-        return new PicaRecord(raw, type.substring(0, 2), gndId, redirectOrDeletion, selectionOnly ? List.of() : events);
-    }
-
-    private static boolean isRedirectOrDeletion(String code) {
-        return "zu".equals(code) || "zd".equals(code);
+        return new PicaRecord(raw, type.substring(0, 2), gndId, excludedByStatus, selectionOnly ? List.of() : events);
     }
 
     // Null delegates unusual serialization and missing/invalid mandatory fields to Metafacture.
-    private static PicaRecord readSelection(String raw, String record) {
+    private static PicaRecord readSelection(String raw, String record, Set<String> excludedStatuses) {
         if (record.indexOf('\n') >= 0 || record.indexOf('\u001d') >= 0) return null;
         boolean hasInternalId = false;
-        boolean redirectOrDeletion = false;
+        boolean excludedByStatus = false;
         String type = null;
         String gndId = null;
         int start = 0;
@@ -129,9 +140,7 @@ public final class RecordDecoder {
                             if (valueEnd - value < 2) return null;
                             type = record.substring(value, value + 2);
                         } else if (statusField) {
-                            if (valueEnd - value == 2) {
-                                redirectOrDeletion |= isRedirectOrDeletion(record.substring(value, valueEnd));
-                            }
+                            excludedByStatus |= excludedStatuses.contains(record.substring(value, valueEnd));
                         } else {
                             gndId = record.substring(value, valueEnd);
                         }
@@ -141,6 +150,6 @@ public final class RecordDecoder {
             }
             start = end + 1;
         }
-        return hasInternalId && type != null ? new PicaRecord(raw, type, gndId, redirectOrDeletion, List.of()) : null;
+        return hasInternalId && type != null ? new PicaRecord(raw, type, gndId, excludedByStatus, List.of()) : null;
     }
 }

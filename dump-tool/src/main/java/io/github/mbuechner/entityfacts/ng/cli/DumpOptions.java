@@ -11,6 +11,7 @@ import java.nio.file.Path;
 import java.util.HashSet;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 import org.apache.commons.cli.CommandLine;
 import io.github.mbuechner.entityfacts.ng.dump.DumpWriter;
@@ -20,6 +21,7 @@ import io.github.mbuechner.entityfacts.ng.mapping.DocumentUris;
 import io.github.mbuechner.entityfacts.ng.pica.Catmir;
 import io.github.mbuechner.entityfacts.ng.pica.PicaFileSource;
 import io.github.mbuechner.entityfacts.ng.pica.PicaSource;
+import io.github.mbuechner.entityfacts.ng.pica.RecordDecoder;
 
 /**
  * Resolves the source and destination for a single job. Only a PICA download may read CATMIR.
@@ -111,14 +113,7 @@ record DumpOptions(Path input, URI catmirUrl, boolean catmirPrefetch, Path outpu
         boolean indexDump = format == Format.SPARKEY;
         int batchSize = indexDump ? 1 : settings.integer("BATCH_SIZE", 1024, 1, 65535);
 
-        var ids = new HashSet<String>();
-        String selectedIds = settings.get("IDS", null);
-        if (selectedIds != null) {
-            for (String id : selectedIds.split(",", -1)) {
-                if (id.isBlank()) throw new IllegalArgumentException("GND ID must not be empty");
-                ids.add(id.strip());
-            }
-        }
+        Set<String> ids = parseList(settings.get("IDS", null), "GND ID");
         String target = settings.required("OUTPUT");
         Path output = target.equals("-") ? null : Path.of(target);
         boolean gzip = settings.flag("GZIP") || target.toLowerCase(Locale.ROOT).endsWith(".gz");
@@ -126,8 +121,13 @@ record DumpOptions(Path input, URI catmirUrl, boolean catmirPrefetch, Path outpu
             throw new IllegalArgumentException("Sparkey requires an output directory (--output) for direct access to "
                     + "the index and data files. Specify a directory without a .gz extension and set GZIP=false. Writing to stdout is unsupported.");
         }
+        Set<String> excludedStatuses = Set.copyOf(RecordDecoder.DEFAULT_EXCLUDED_STATUSES);
+        if (format == Format.PICA) {
+            String codes = settings.required("PICA_EXCLUDE_STATUS");
+            excludedStatuses = codes.isBlank() ? Set.of() : parseList(codes, "PICA_EXCLUDE_STATUS entry");
+        }
         var export = new DumpWriter.Settings(format, settings.get("LANGUAGE", "de"), limit, ids, batchSize,
-                settings.flag("STRICT_JSON_VALIDATION"), new DocumentUris(settings.required("BASE_URL")));
+                settings.flag("STRICT_JSON_VALIDATION"), new DocumentUris(settings.required("BASE_URL")), excludedStatuses);
         boolean offline = !indexDump && settings.flag("OFFLINE");
         var commonsHttp = !indexDump && format != Format.PICA && !offline && export.limit() > 0 ? settings.commonsHttp() : null;
         int progressInterval = settings.integer("DUMP_PROGRESS_INTERVAL_SECONDS", 30, 0, Integer.MAX_VALUE);
@@ -136,5 +136,16 @@ record DumpOptions(Path input, URI catmirUrl, boolean catmirPrefetch, Path outpu
         boolean sparkeySnappy = indexDump && settings.flag("SPARKEY_SNAPPY");
         return new DumpOptions(input, catmirUrl, prefetch, output, gzip, gzipLevel, sparkeySnappy, export, offline, progressInterval, settings,
                 indexDump ? null : CommonsCacheSettings.from(settings), commonsHttp);
+    }
+
+    private static Set<String> parseList(String csv, String itemName) {
+        if (csv == null) return Set.of();
+        var values = new HashSet<String>();
+        for (String part : csv.split(",", -1)) {
+            String value = part.strip();
+            if (value.isEmpty()) throw new IllegalArgumentException(itemName + " must not be empty");
+            values.add(value);
+        }
+        return values;
     }
 }

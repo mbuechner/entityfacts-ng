@@ -17,6 +17,7 @@ import org.apache.commons.cli.CommandLine;
 import org.apache.commons.cli.Option;
 import io.github.mbuechner.entityfacts.ng.enrichment.CommonsImages;
 import io.github.mbuechner.entityfacts.ng.mapping.DocumentUris;
+import io.github.mbuechner.entityfacts.ng.pica.RecordDecoder;
 
 /**
  * Resolves raw configuration values before {@link DumpOptions} validates a run. In ascending
@@ -35,6 +36,7 @@ final class DumpSettings {
     private static final Map<String, String> DEFAULTS = Map.of(
             "BASE_URL", DocumentUris.DEFAULT.base(),
             "FORMAT", "ndjson",
+            "PICA_EXCLUDE_STATUS", String.join(",", RecordDecoder.DEFAULT_EXCLUDED_STATUSES),
             "STRICT_JSON_VALIDATION", "true",
             "SPARKEY_SNAPPY", "true");
 
@@ -107,8 +109,8 @@ final class DumpSettings {
     }
 
     private static boolean allowsEmptyValue(String key) {
-        // An empty cache path disables persistence. Empty credentials (e.g. a password) are explicit.
-        return key.equals("COMMONS_CACHE_PATH") || key.startsWith("DATABASE_");
+        // Empty values disable cache persistence or status exclusions and can represent credentials.
+        return key.equals("COMMONS_CACHE_PATH") || key.equals("PICA_EXCLUDE_STATUS") || key.startsWith("DATABASE_");
     }
 
     private static String key(Option option) {

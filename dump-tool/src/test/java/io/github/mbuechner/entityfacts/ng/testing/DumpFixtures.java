@@ -43,7 +43,7 @@ public final class DumpFixtures {
      */
     public static void clearDumpEnvironment(ProcessBuilder child) {
         var settings = Set.of("INPUT", "CATMIR_URL", "CATMIR_PREFETCH", "OUTPUT", "FORMAT", "GZIP", "GZIP_LEVEL", "LANGUAGE", "NUM_RECORDS",
-                "IDS", "BATCH_SIZE", "OFFLINE", "BASE_URL", "STRICT_JSON_VALIDATION", "SPARKEY_SNAPPY", "DUMP_PROGRESS_INTERVAL_SECONDS", "CLASSPATH");
+                "IDS", "PICA_EXCLUDE_STATUS", "BATCH_SIZE", "OFFLINE", "BASE_URL", "STRICT_JSON_VALIDATION", "SPARKEY_SNAPPY", "DUMP_PROGRESS_INTERVAL_SECONDS", "CLASSPATH");
         child.environment().keySet().removeIf(key -> {
             String name = key.toUpperCase(Locale.ROOT);
             return settings.contains(name) || name.startsWith("ENTITYFACTS_") || name.startsWith("DATABASE_")

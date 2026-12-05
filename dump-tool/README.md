@@ -5,7 +5,9 @@ Project development assisted by OpenAI Codex (GPT-6).
 -->
 # GND exportieren
 
-Ein Java-25-JAR übernimmt alle drei Jobs. Der Download filtert PICA+ nach Personen und Familien (`Tp`), Geografika (`Tg`), Körperschaften (`Tb`) und Veranstaltungen (`Tf`). Steht in `008@ $a` der Wert `zu` oder `zd`, überspringen Download und JSON-LD-Export den gesamten Satz. Der Indexer speichert jede ausgegebene JSON-LD-Zeile unter ihrer GND-ID.
+Ein Java-25-JAR übernimmt alle drei Jobs. Der Download filtert PICA+ nach Personen und Familien (`Tp`), Geografika (`Tg`), Körperschaften (`Tb`) und Veranstaltungen (`Tf`). Der Indexer speichert jede ausgegebene JSON-LD-Zeile unter ihrer GND-ID.
+
+Standardmäßig überspringen Download und JSON-LD-Export einen Satz, sobald `008@ $a` eine vorgesehene Umlenkung (`u`) oder Löschung (`d`) kennzeichnet. Nach der Verarbeitung durch den GND-Änderungsdienst tragen die verkürzten Sätze `zu` oder `zd` und fallen ebenfalls heraus. So wird bei der Umlenkung von `1198704225` auf `1137329416` der Quellsatz vor dem Namensmapping ausgefiltert. Der Zielsatz durchläuft die reguläre Auswahl. [GND-Erfassungsleitfaden zur Änderungscodierung, S. 2](https://wiki.dnb.de/download/attachments/50759357/010.pdf#page=2)
 
 ## Schnellprobe
 
@@ -80,6 +82,7 @@ Danach denselben JAR-Befehl erneut starten. Soll die Variable für andere Progra
 | Einstellung | Verhalten |
 |---|---|
 | `NUM_RECORDS=-1` oder `-n -1` | Alle passenden Datensätze. `0` schreibt keinen, `-n 500` die ersten 500 Treffer in Eingabereihenfolge. Die Jobprofile verwenden `-1`. |
+| `PICA_EXCLUDE_STATUS` | Ausschlussliste für `008@ $a` bei `FORMAT=pica`. Ohne Eintrag gilt `u,d,zu,zd`. Eine eigene kommagetrennte Liste ersetzt den Standard, etwa `PICA_EXCLUDE_STATUS=zu,zd` in `jobs/download/.env` oder `--pica-exclude-status zu,zd` beim Aufruf. Mit `PICA_EXCLUDE_STATUS=` entfällt der Statusfilter für den PICA-Dump. Der JSON-LD-Export prüft weiterhin alle vier Standardcodes. |
 | `INPUT` oder `CATMIR_URL` | Genau eine Quelle auf der höchsten gesetzten Konfigurationsebene. Die URL gehört ins Downloadprofil. |
 | `FORMAT=pica`, `ndjson`, `array`, `sparkey` | Rohdaten, ein Objekt pro Zeile, JSON-Array oder lokaler Schlüsselindex. `OUTPUT=-` schreibt einen Datenstrom auf stdout. |
 | `GZIP`, `GZIP_LEVEL`, `SPARKEY_SNAPPY` | `.gz` wählt gzip für Dateien. `--gzip` aktiviert es auch auf stdout. Sparkey komprimiert seine Daten unabhängig davon in 8-KiB-Snappy-Blöcken. |

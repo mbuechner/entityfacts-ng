@@ -16,10 +16,19 @@ import java.util.List;
  * @param raw original record text with its transport framing removed
  * @param type first two characters of {@code 002@ $0}, for example {@code Tp} for {@code Tp3}
  * @param gndId identifier from {@code 007K $0}, possibly absent or empty
- * @param redirectOrDeletion whether any {@code 008@ $a} equals {@code zu} or {@code zd}
+ * @param excludedByStatus whether any {@code 008@ $a} matches the decoder's exclusion list
  * @param events field and subfield events in source order for mapping, or an empty list for raw PICA selection
  */
-public record PicaRecord(String raw, String type, String gndId, boolean redirectOrDeletion, List<Event> events) {
+public record PicaRecord(String raw, String type, String gndId, boolean excludedByStatus, List<Event> events) {
+    /**
+     * @return the status filter result, which identifies redirects and deletions with the default decoder
+     * @deprecated Use {@link #excludedByStatus()} when evaluating a selection.
+     */
+    @Deprecated
+    public boolean redirectOrDeletion() {
+        return excludedByStatus;
+    }
+
     /**
      * Checks whether Entity Facts has a mapping for this type. The person mapping also handles families.
      *

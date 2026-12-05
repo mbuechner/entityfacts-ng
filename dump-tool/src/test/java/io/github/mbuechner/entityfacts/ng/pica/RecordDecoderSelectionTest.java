@@ -59,18 +59,22 @@ class RecordDecoderSelectionTest {
     void detectsRedirectsAndDeletionsInBothDecodingPaths() {
         String header = "002@ $0Tp|003@ $01234|007K $agnd$01234|";
         var cases = Map.of(
+                "008@ $au|", true,
+                "008@ $ad|", true,
                 "008@ $azu|", true,
                 "008@ $aother$azd$aother|", true,
                 "008@/01 $azu|008@ $aother|", true,
                 "008@ $bzu$azd-extra|", false,
+                "008@ $bu$bd$aud$ad-extra|", false,
+                "008@ $as$ap$ag|", false,
                 "009@ $azd|", false,
                 "", false);
         cases.forEach((fields, expected) -> {
             String nativeRecord = nativePica(header + fields);
             String printableRecord = nativeRecord.replace("\u001e", "<fe/>").replace("\u001f", "<uf/>");
             for (String raw : List.of(nativeRecord, printableRecord)) {
-                assertEquals(expected, decoder.decode(raw).redirectOrDeletion(), fields);
-                assertEquals(expected, decoder.decodeForSelection(raw).redirectOrDeletion(), fields);
+                assertEquals(expected, decoder.decode(raw).excludedByStatus(), fields);
+                assertEquals(expected, decoder.decodeForSelection(raw).excludedByStatus(), fields);
             }
         });
     }

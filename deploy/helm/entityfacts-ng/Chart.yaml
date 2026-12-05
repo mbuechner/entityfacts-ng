@@ -11,6 +11,6 @@ maintainers:
   - name: Michael Büchner
     url: https://github.com/mbuechner
 type: application
-version: 0.4.5
-appVersion: "6.0.2"
+version: 0.4.6
+appVersion: "6.0.3"
 kubeVersion: ">=1.27.0-0"
