@@ -26,7 +26,7 @@ Wir installieren das Helm-Release `daily` im OpenShift-Projekt `entityfacts-ng`.
    | `entityfacts-ng-sparkey` | [sparkey/.env.example](https://github.com/mbuechner/entityfacts-ng/blob/main/jobs/sparkey/.env.example) | Die Vorlage kann unverändert bleiben. |
 
    Der CronJob mountet den Key als Datei, etwa unter `/work/jobs/jsonld/.env`. Geänderte Werte liest der nächste Job. Wer eigene Secret-Namen verwendet, trägt sie unter `refresh.secrets.download`, `refresh.secrets.jsonld` und `refresh.secrets.sparkey` ein.
-3. **Chart öffnen.** In der Developer-Perspektive unter **+Add → Helm Chart** nach `entityfacts-ng` suchen und **Create** wählen. Fehlt der Eintrag, unter **Helm → Repositories → Create** ein Repository für das Projekt anlegen. Es heißt `entityfacts-ng` und hat die URL `https://mbuechner.github.io/entityfacts-ng/`. Ab OpenShift 4.22 gibt es einen direkten Weg über **Ecosystem → Helm → Helm Releases → Create → Helm chart URL**, etwa mit `https://mbuechner.github.io/entityfacts-ng/entityfacts-ng-0.4.8.tgz`. [Helm in der OpenShift-Konsole](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/building_applications/working-with-helm-charts)
+3. **Chart öffnen.** In der Developer-Perspektive unter **+Add → Helm Chart** nach `entityfacts-ng` suchen und **Create** wählen. Fehlt der Eintrag, unter **Helm → Repositories → Create** ein Repository für das Projekt anlegen. Es heißt `entityfacts-ng` und hat die URL `https://mbuechner.github.io/entityfacts-ng/`. Ab OpenShift 4.22 gibt es einen direkten Weg über **Ecosystem → Helm → Helm Releases → Create → Helm chart URL**, etwa mit `https://mbuechner.github.io/entityfacts-ng/entityfacts-ng-0.4.9.tgz`. [Helm in der OpenShift-Konsole](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/building_applications/working-with-helm-charts)
 4. **Release installieren.** Als **Release Name** `daily` eintragen. In der **YAML View** die Route einschalten und `refresh.image` leer lassen. Damit folgt der CronJob beim nächsten Helm-Upgrade dem neuen Chart. Bei der Installation per Paket-URL führt **Next** zu diesem Editor. Mit **Create** bzw. **Install** abschließen.
 
    ```yaml
@@ -82,7 +82,7 @@ curl -fsS "https://$host/dumps/"
 
 ## Runner im Cluster bauen
 
-Das veröffentlichte Chart enthält den geprüften Git-Commit seines Release-Tags. Bei einer Installation direkt aus dem Quellcode verwendet OpenShift den Tag zur Chart-Version, etwa `v0.4.8` für `version: 0.4.8`. Das Feld `appVersion` bezeichnet die enthaltene Softwareversion. Die BuildConfig `ef-daily-rb` baut mit Maven und Java 25 für die Architektur des Build-Knotens. Runner-Pods brauchen dieselbe Architektur. Der ImageStream `ef-daily` erhält einen Runner-Tag für Quelle und Version. Ist er bereits vorhanden, prüft Helm den Start des Images erneut. [Containerfile für den Runner](../../runner/Containerfile.source) · [Git als Build-Quelle in OpenShift](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/builds_using_buildconfig/creating-build-inputs)
+Das veröffentlichte Chart enthält den geprüften Git-Commit seines Release-Tags. Bei einer Installation direkt aus dem Quellcode verwendet OpenShift den Tag zur Chart-Version, etwa `v0.4.9` für `version: 0.4.9`. Das Feld `appVersion` bezeichnet die enthaltene Softwareversion. Die BuildConfig `ef-daily-rb` baut mit Maven und Java 25 für die Architektur des Build-Knotens. Runner-Pods brauchen dieselbe Architektur. Der ImageStream `ef-daily` erhält einen Runner-Tag für Quelle und Version. Ist er bereits vorhanden, prüft Helm den Start des Images erneut. [Containerfile für den Runner](../../runner/Containerfile.source) · [Git als Build-Quelle in OpenShift](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/builds_using_buildconfig/creating-build-inputs)
 
 **Eigenen Git-Server verwenden.** Unter `refresh.runnerBuild.gitURI` die Clone-URL des Spiegels eintragen. Das Repository muss den Commit des Charts enthalten. Bei einem privaten Repository zusätzlich unter `refresh.runnerBuild.sourceSecret` den Namen eines OpenShift-Clone-Secrets im selben Projekt eintragen. Die drei `.env`-Secrets gehören ausschließlich zum Tageslauf.
 
@@ -92,16 +92,19 @@ Das veröffentlichte Chart enthält den geprüften Git-Commit seines Release-Tag
 
 **Build-Pod wegen CPU abgelehnt?** Chart 0.4.1 forderte beim Runner-Build `500m` an. Bei einem Containerlimit von `200m` lehnt OpenShift den Pod einschließlich seiner Init-Container ab. In **Builds → Builds** den betroffenen Build öffnen. Hängt er bei `New` oder `Pending` mit dieser Fehlermeldung, unter **Actions → Cancel Build** abbrechen. Bei `Failed` oder `Error` kann das Upgrade direkt starten. Beim Upgrade alte Ressourcen-Overrides aus `resources`, `refresh.resources`, `refresh.buildResources` und `refresh.runnerBuild.resources` entfernen, wenn die neuen Standardwerte gelten sollen. Das alte OpenShift-Beispiel aktivierte außerdem den HPA mit zwei Repliken. Für eine Replik `autoscaling.enabled: false` und `replicaCount: 1` verwenden. [Build-Ressourcen in OpenShift](https://docs.redhat.com/en/documentation/openshift_container_platform/4.18/html/builds_using_buildconfig/advanced-build-operations)
 
-### CPU für Builds einstellen
+### CPU für Tagesjob und Builds einstellen
 
-Mit `limits.cpu: auto` liest Helm bei Installation und Upgrade die `LimitRange`-Objekte des Projekts. Für jeden Build wählt es das kleinste geltende `max.cpu` von Container und Pod. Stehen in der Range `default.cpu: 200m` und `max.cpu: 2`, kann der Build bei freier Kapazität bis zu zwei Kerne nutzen. Bei `max.cpu: 200m` bleiben es 200 Millikerne. Der CPU-Request beginnt bei `100m`. Helm passt ihn an die Mindest- und Höchstwerte an. Verlangt das Projekt ein bestimmtes Verhältnis von Limit zu Request, reserviert Helm gerade genug CPU für das zulässige Maximum. Bei zwei Kernen und Verhältnis vier sind das `500m`. Gibt es ausschließlich ein Verhältnis, ergibt sich das Limit aus Request × Verhältnis. Ohne Obergrenze verwendet Helm einen Kern oder einen höheren Container-Standardwert. [Kubernetes LimitRange](https://kubernetes.io/docs/concepts/policy/limit-range/)
+Der Tagesjob für Export und Index sowie die beiden Image-Builds verwenden standardmäßig `limits.cpu: auto`. Helm liest bei Installation und Upgrade die `LimitRange`-Objekte des Projekts und wählt das kleinste geltende `max.cpu` von Container und Pod. Stehen in der Range `default.cpu: 200m` und `max.cpu: 2`, kann der Tagesjob bei freier Kapazität bis zu zwei Kerne nutzen. Bei `max.cpu: 200m` bleiben es 200 Millikerne. Der CPU-Request beginnt bei `100m`. Helm passt ihn an die Mindest- und Höchstwerte an. Verlangt das Projekt ein bestimmtes Verhältnis von Limit zu Request, reserviert Helm gerade genug CPU für das zulässige Maximum. Bei zwei Kernen und Verhältnis vier sind das `500m`. Gibt es ausschließlich ein Verhältnis, ergibt sich das Limit aus Request × Verhältnis. Ohne Obergrenze verwendet Helm einen Kern oder einen höheren Container-Standardwert. [Kubernetes LimitRange](https://kubernetes.io/docs/concepts/policy/limit-range/)
 
-Die Automatik braucht die Berechtigung `list` für `limitranges` im Projekt. Prüfen mit `oc auth can-i list limitranges`; die Werte zeigt `oc describe limitrange`. Eine `ResourceQuota` gilt für alle Workloads im Projekt zusammen. OpenShift prüft beim Start des Build-Pods, ob genug Quote frei ist. `oc describe resourcequota` zeigt den aktuellen Verbrauch. [Kubernetes ResourceQuota](https://kubernetes.io/docs/concepts/policy/resource-quotas/)
+Die Automatik braucht die Berechtigung `list` für `limitranges` im Projekt. Das Leserecht zeigt `oc auth can-i list limitranges`, die Vorgaben zeigt `oc describe limitrange`. Eine `ResourceQuota` gilt für alle Workloads im Projekt zusammen. Während des Service-Builds sind Tagesjob, Build-Pod und die bisherigen Service-Replikate gleichzeitig aktiv. Bei einer Quote für `limits.cpu` oder `requests.cpu` müssen ihre jeweiligen Summen in die verfügbare Projektquote passen. `oc describe resourcequota` zeigt den aktuellen Verbrauch. [Kubernetes ResourceQuota](https://kubernetes.io/docs/concepts/policy/resource-quotas/)
 
-**Feste Limits setzen.** Unter **Helm → Helm Releases → daily → Upgrade → YAML** die folgenden Werte in den bestehenden `refresh`-Abschnitt übernehmen. Ein fester Wert überspringt die automatische Ermittlung für den jeweiligen Build. Ohne Leserecht auf `limitranges` beide Werte setzen. Die manuelle Einstellung funktioniert bereits mit Chart `0.4.6`. Ohne Override übernimmt diese Version den Projektstandard.
+**Feste Limits setzen.** Unter **Helm → Helm Releases → daily → Upgrade → YAML** die gewünschten Werte in den bestehenden `refresh`-Abschnitt übernehmen. Ein fester Wert überspringt die automatische Ermittlung für den jeweiligen Pod. Ohne Leserecht auf `limitranges` für alle drei feste Werte setzen. Seit Chart `0.4.9` gilt die CPU-Automatik auch für den Tagesjob. In Chart `0.4.8` übernimmt der Tagesjob noch das CPU-Standardlimit des Projekts. Für mehr CPU beim Dump in dieser Version genügt `refresh.resources.limits.cpu: "1"`, sofern die Projektvorgaben einen Kern mit dem eingestellten Request erlauben.
 
 ```yaml
 refresh:
+  resources:             # Tagesjob: Dump und Sparkey-Index erzeugen
+    limits:
+      cpu: "1"
   runnerBuild:           # ef-daily-rb: Maven baut den Runner
     resources:
       limits:
@@ -111,7 +114,7 @@ refresh:
       cpu: "1"
 ```
 
-Die Werte gelten für neu gestartete Builds. Ein bereits gebauter Runner wird für dieselbe Softwareversion wiederverwendet. Der tägliche Service-Build übernimmt das Limit beim nächsten Lauf. Die wirksamen Werte stehen unter **Workloads → Pods → Build-Pod → YAML** in `spec.containers[].resources`.
+Die Werte gelten für neue Jobs und Builds nach dem Upgrade. Die wirksamen Werte stehen unter **Workloads → Pods → Pod → YAML** in `spec.containers[].resources`. Der Container `refresh` erstellt Dump und Index. Seine Obergrenze für temporären Speicher beträgt `12Gi`. Der separate Container `docker-build` packt den Index ins Service-Image und hat dafür `32Gi`.
 
 ## Was wird freigegeben?
 
@@ -149,7 +152,7 @@ Ab 0.4.2 laufen Standardinstallation und OpenShift-Beispiel nach der ersten Ver�
 | HTTP-Dienst und kurzlebiger Test des neuen Service-Images | 50m / Projektvorgabe | 256Mi / 512Mi | Projektvorgabe |
 | Maven-Build des Runners | 100m / auto | 256Mi / 1536Mi | 1Gi / 4Gi |
 | Starttest des Runner-Images | 10m / Projektvorgabe | 32Mi / 128Mi | Projektvorgabe |
-| Tagesjob für Export und Index | 100m / Projektvorgabe | 512Mi / 1536Mi | 8Gi / 12Gi |
+| Tagesjob für Export und Index | 100m / auto | 512Mi / 1536Mi | 8Gi / 12Gi |
 | Build des Service-Images mit Index | 100m / auto | 256Mi / 1Gi | 12Gi / 32Gi |
 
 Im lokalen Podman-Test lief der HTTP-Dienst mit dem vollständigen Index bei `200m` CPU und `512Mi` RAM. Nach rund 46 Sekunden war er bereit und lieferte den Testdatensatz. Der gemessene Speicherspitzenwert für Start und Abruf lag bei 241 MiB.

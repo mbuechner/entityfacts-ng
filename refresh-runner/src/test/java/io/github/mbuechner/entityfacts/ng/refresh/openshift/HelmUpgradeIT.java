@@ -100,7 +100,7 @@ class HelmUpgradeIT {
     }
 
     @Test
-    void buildsGetOneCpuByDefaultAndKeepSmallRequests() throws Exception {
+    void buildsAndRefreshJobGetOneCpuByDefaultAndKeepSmallRequests() throws Exception {
         var command = List.of("helm", "template", "smoke", CHART.toString());
         var example = new ArrayList<>(command);
         example.addAll(List.of("--values", CHART.resolve("values-openshift.example.yaml").toString()));
@@ -111,11 +111,11 @@ class HelmUpgradeIT {
             String cron = workload(manifests, "CronJob", "name: refresh");
             String service = workload(manifests, "Deployment", "name: service");
             String probe = workload(manifests, "Pod", "name: runner-check");
-            for (String build : List.of(runner, binary)) {
-                assertEquals("100m", quantity(build, "requests", "cpu"), build);
-                assertEquals(1000, cpuInMillicores(build, "limits"), build);
+            for (String document : List.of(runner, binary, cron)) {
+                assertEquals("100m", quantity(document, "requests", "cpu"), document);
+                assertEquals(1000, cpuInMillicores(document, "limits"), document);
             }
-            for (String document : List.of(cron, service, probe)) {
+            for (String document : List.of(service, probe)) {
                 String cpu = quantity(document, "requests", "cpu");
                 assertTrue(cpu.matches("[1-9][0-9]*m"), document);
                 assertTrue(Integer.parseInt(cpu.substring(0, cpu.length() - 1)) <= 200, document);
@@ -136,79 +136,82 @@ class HelmUpgradeIT {
     }
 
     @Test
-    void buildsUseTheSmallestApplicableProjectCpuMaximum() throws Exception {
+    void buildsAndRefreshJobUseTheSmallestApplicableProjectCpuMaximum() throws Exception {
         Map<String, Object> documents = discovery();
         try (var cluster = mockCluster(documents)) {
             var containerDefault = Map.of("type", "Container", "default", Map.of("cpu", "200m"));
             var volumeLimit = Map.of("type", "PersistentVolumeClaim", "max", Map.of("storage", "1Ti"));
             var defaults = limitRange("defaults", List.of(containerDefault, volumeLimit));
             documents.put(LIMIT_RANGES, limitRangeList(defaults));
-            assertBuildLimits(render(false, true), 1000, 1000);
+            assertCpu(render(false, true), "limits", 1000, 1000, 1000);
             var largerDefault = limitRange("larger-default",
                     List.of(Map.of("type", "Container", "default", Map.of("cpu", "2"))));
             documents.put(LIMIT_RANGES, limitRangeList(largerDefault));
-            assertBuildLimits(render(false, true), 2000, 2000);
+            assertCpu(render(false, true), "limits", 2000, 2000, 2000);
 
             var container = limitRange("containers", List.of(Map.of("type", "Container", "max", Map.of("cpu", "2"))));
             var pod = limitRange("pods", List.of(Map.of("type", "Pod", "max", Map.of("cpu", "1500m"))));
             documents.put(LIMIT_RANGES, limitRangeList(defaults, container, pod));
-            assertBuildLimits(render(false, true), 1500, 1500);
-            assertBuildLimits(render(false, true, "refresh.runnerBuild.resources.limits.cpu=1"), 1000, 1500);
-            assertBuildLimits(render(false, true, "refresh.buildResources.limits.cpu=750m"), 1500, 750);
+            assertCpu(render(false, true), "limits", 1500, 1500, 1500);
+            assertCpu(render(false, true, "refresh.runnerBuild.resources.limits.cpu=1"), "limits", 1000, 1500, 1500);
+            assertCpu(render(false, true, "refresh.buildResources.limits.cpu=750m"), "limits", 1500, 750, 1500);
+            assertCpu(render(false, true, "refresh.resources.limits.cpu=900m"), "limits", 1500, 1500, 900);
 
             var small = limitRange("small", List.of(Map.of("type", "Container", "max", Map.of("cpu", "200m"))));
             documents.put(LIMIT_RANGES, limitRangeList(small));
-            assertBuildLimits(render(false, true), 200, 200);
+            assertCpu(render(false, true), "limits", 200, 200, 200);
         }
     }
 
     @Test
-    void automaticBuildResourcesRespectProjectRequestsAndLimitRatios() throws Exception {
+    void automaticCpuRespectsProjectRequestsAndLimitRatios() throws Exception {
         Map<String, Object> documents = discovery();
         try (var cluster = mockCluster(documents)) {
             var verySmall = limitRange("small", List.of(Map.of("type", "Container", "max", Map.of("cpu", "50m"))));
             documents.put(LIMIT_RANGES, limitRangeList(verySmall));
             String manifests = render(false, true);
-            assertBuildCpu(manifests, "requests", 50, 50);
-            assertBuildLimits(manifests, 50, 50);
+            assertCpu(manifests, "requests", 50, 50, 50);
+            assertCpu(manifests, "limits", 50, 50, 50);
 
             var minimum = limitRange("minimum", List.of(Map.of("type", "Container", "min", Map.of("cpu", "250m"))));
             documents.put(LIMIT_RANGES, limitRangeList(minimum));
             manifests = render(false, true);
-            assertBuildCpu(manifests, "requests", 250, 250);
-            assertBuildLimits(manifests, 1000, 1000);
+            assertCpu(manifests, "requests", 250, 250, 250);
+            assertCpu(manifests, "limits", 1000, 1000, 1000);
 
             var ratio = limitRange("ratio", List.of(Map.of("type", "Container", "maxLimitRequestRatio", Map.of("cpu", "4"))));
             documents.put(LIMIT_RANGES, limitRangeList(ratio));
             manifests = render(false, true);
-            assertBuildCpu(manifests, "requests", 100, 100);
-            assertBuildLimits(manifests, 400, 400);
+            assertCpu(manifests, "requests", 100, 100, 100);
+            assertCpu(manifests, "limits", 400, 400, 400);
 
             var maximum = limitRange("maximum", List.of(Map.of("type", "Pod", "max", Map.of("cpu", "2"))));
             documents.put(LIMIT_RANGES, limitRangeList(ratio, maximum));
             manifests = render(false, true);
-            assertBuildCpu(manifests, "requests", 500, 500);
-            assertBuildLimits(manifests, 2000, 2000);
+            assertCpu(manifests, "requests", 500, 500, 500);
+            assertCpu(manifests, "limits", 2000, 2000, 2000);
 
             var fractionalRatio = limitRange("fractional",
                     List.of(Map.of("type", "Container", "maxLimitRequestRatio", Map.of("cpu", "1.5"))));
             documents.put(LIMIT_RANGES, limitRangeList(fractionalRatio));
-            manifests = render(false, true, "refresh.runnerBuild.resources.requests.cpu=333m");
-            assertBuildCpu(manifests, "requests", 333, 100);
-            assertBuildLimits(manifests, 499, 150);
+            manifests = render(false, true, "refresh.runnerBuild.resources.requests.cpu=333m",
+                    "refresh.resources.requests.cpu=250m");
+            assertCpu(manifests, "requests", 333, 100, 250);
+            assertCpu(manifests, "limits", 499, 150, 375);
         }
     }
 
     @Test
-    void explicitBuildLimitsWorkWithoutPermissionToListProjectLimitRanges() throws Exception {
+    void explicitCpuLimitsWorkWithoutPermissionToListProjectLimitRanges() throws Exception {
         var documents = discovery();
         documents.put(LIMIT_RANGES, Map.of("apiVersion", "v1", "kind", "Status", "status", "Failure",
                 "reason", "Forbidden", "message", "limitranges is forbidden", "code", 403));
         try (var cluster = mockCluster(documents)) {
-            assertTrue(render(false, false).contains("limitranges is forbidden"));
+            assertTrue(render(false, false, "refresh.runnerBuild.resources.limits.cpu=2",
+                    "refresh.buildResources.limits.cpu=750m").contains("limitranges is forbidden"));
             String manifests = render(false, true, "refresh.runnerBuild.resources.limits.cpu=2",
-                    "refresh.buildResources.limits.cpu=750m");
-            assertBuildLimits(manifests, 2000, 750);
+                    "refresh.buildResources.limits.cpu=750m", "refresh.resources.limits.cpu=1");
+            assertCpu(manifests, "limits", 2000, 750, 1000);
         }
     }
 
@@ -221,19 +224,17 @@ class HelmUpgradeIT {
         return Map.of("apiVersion", "v1", "kind", "LimitRangeList", "items", List.of(ranges));
     }
 
-    private static void assertBuildLimits(String manifests, int runnerMilli, int serviceBuildMilli) {
-        assertBuildCpu(manifests, "limits", runnerMilli, serviceBuildMilli);
-    }
-
-    private static void assertBuildCpu(String manifests, String block, int runnerMilli, int serviceBuildMilli) {
+    private static void assertCpu(String manifests, String block, int runnerMilli, int serviceBuildMilli, int refreshMilli) {
         String runner = workload(manifests, "BuildConfig", "dockerfilePath: deploy/runner/Containerfile.source");
         String binary = workload(manifests, "BuildConfig", "dockerfilePath: Containerfile");
+        String refresh = workload(manifests, "CronJob", "name: refresh");
         assertEquals(runnerMilli, cpuInMillicores(runner, block), runner);
         assertEquals(serviceBuildMilli, cpuInMillicores(binary, block), binary);
+        assertEquals(refreshMilli, cpuInMillicores(refresh, block), refresh);
     }
 
-    private static int cpuInMillicores(String build, String block) {
-        String cpu = quantity(build, block, "cpu");
+    private static int cpuInMillicores(String document, String block) {
+        String cpu = quantity(document, block, "cpu");
         return cpu.endsWith("m") ? Integer.parseInt(cpu.substring(0, cpu.length() - 1))
                 : new BigDecimal(cpu).movePointRight(3).intValueExact();
     }

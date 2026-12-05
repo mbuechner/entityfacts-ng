@@ -36,4 +36,4 @@ spec:
       kind: ImageStreamTag
       name: {{ printf "%s:candidate" $name | quote }}
   resources:
-    {{- include "entityfacts-ng.buildResources" (dict "resources" .Values.refresh.buildResources "namespace" .Release.Namespace) | nindent 4 }}
+    {{- include "entityfacts-ng.refreshResources" (dict "resources" .Values.refresh.buildResources "namespace" .Release.Namespace) | nindent 4 }}

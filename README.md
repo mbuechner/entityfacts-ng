@@ -60,8 +60,8 @@ Das Chart legt den Git-Commit fest. OpenShift baut den Runner beim ersten Einsat
 
 ## Software und Chart veröffentlichen
 
-1. **Version festlegen.** In `deploy/helm/entityfacts-ng/Chart.yaml` bestimmt `version` die Release-Nummer. `appVersion` bezeichnet die enthaltene Softwareversion. Zum Beispiel gehört `version: 0.4.8` zum Git-Tag `v0.4.8` und enthält die Softwareversion `6.0.4`.
-2. **Einen Tag pushen.** Den Commit mit Software und Chart als `vX.Y.Z` taggen und pushen, etwa mit `git tag v0.4.8` und `git push origin v0.4.8`. Unter **Actions → Verify software release** laufen Maven, die Prüfung des täglichen Refreshs und der Starttest für das Runner-Image. Bei Erfolg startet **Publish Helm chart** auf `main`, verankert den geprüften Commit im Chart und veröffentlicht es auf GitHub Pages.
+1. **Version festlegen.** In `deploy/helm/entityfacts-ng/Chart.yaml` bestimmt `version` die Release-Nummer. `appVersion` bezeichnet die enthaltene Softwareversion. Zum Beispiel gehört `version: 0.4.9` zum Git-Tag `v0.4.9` und enthält die Softwareversion `6.0.4`.
+2. **Einen Tag pushen.** Den Commit mit Software und Chart als `vX.Y.Z` taggen und pushen, etwa mit `git tag v0.4.9` und `git push origin v0.4.9`. Unter **Actions → Verify software release** laufen Maven, die Prüfung des täglichen Refreshs und der Starttest für das Runner-Image. Bei Erfolg startet **Publish Helm chart** auf `main`, verankert den geprüften Commit im Chart und veröffentlicht es auf GitHub Pages.
 3. **In OpenShift aktualisieren.** Beim Helm-Release **Upgrade** wählen. OpenShift baut aus dem im Chart angegebenen Commit. Nach erfolgreichem Build und Starttest verwendet der nächste Job den neuen Runner. Für den sofortigen Lauf am CronJob **Actions → Start Job** wählen.
 
 ## Helm-Release manuell starten
@@ -69,7 +69,7 @@ Das Chart legt den Git-Commit fest. OpenShift baut den Runner beim ersten Einsat
 Unter **Actions → Publish Helm chart → Run workflow** den Branch `main` wählen und bei `chart_tag` den vorhandenen Release-Tag eintragen. Der Workflow sucht den erfolgreichen Software-Build für genau diesen Tag und Commit. Damit lässt sich nach einem Packaging- oder Pages-Fehler gezielt die Veröffentlichung wiederholen. Existiert das Archiv bereits auf `gh-pages`, vergleicht der Workflow den Inhalt. Für das historische `v0.4.0` lässt sich ausschließlich das identische, bereits veröffentlichte Archiv erneut ausliefern.
 
 ```sh
-gh workflow run publish-chart.yml --ref main -f chart_tag=v0.4.8
+gh workflow run publish-chart.yml --ref main -f chart_tag=v0.4.9
 ```
 
 Der Projektcode steht unter der Apache-Lizenz 2.0. Hinweise zu den Mapping-Urhebern und Beispieldaten finden sich im Projektvermerk. [Lizenz](LICENSE) · [Urheber und Datenquellen](NOTICE)

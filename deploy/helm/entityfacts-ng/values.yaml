@@ -91,6 +91,8 @@ refresh:
       memory: 512Mi
       ephemeral-storage: 8Gi
     limits:
+      # Use the project CPU maximum for dump generation and indexing, or set a fixed limit.
+      cpu: auto
       memory: 1536Mi
       ephemeral-storage: 12Gi
   buildResources:

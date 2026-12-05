@@ -84,7 +84,7 @@ spec:
                 - name: HOME
                   value: /tmp
               resources:
-                {{- toYaml .Values.refresh.resources | nindent 16 }}
+                {{- include "entityfacts-ng.refreshResources" (dict "resources" .Values.refresh.resources "namespace" .Release.Namespace) | nindent 16 }}
               volumeMounts:
                 - name: work
                   mountPath: /work

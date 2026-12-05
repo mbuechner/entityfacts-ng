@@ -13,13 +13,13 @@ Project development assisted by OpenAI Codex (GPT-6).
                    "Ki" 1024 "Mi" 1048576 "Gi" 1073741824 "Ti" 1099511627776 "Pi" 1125899906842624 "Ei" 1152921504606846976 -}}
 {{- $number := trimSuffix $unit $quantity -}}
 {{- if not (and (hasKey $scale $unit) (regexMatch "^[+]?([0-9]+([.][0-9]*)?|[.][0-9]+)([eE][+-]?[0-9]+)?$" $number)) -}}
-  {{- fail (printf "Invalid CPU quantity %q in build resources or LimitRange" $quantity) -}}
+  {{- fail (printf "Invalid CPU quantity %q in refresh resources or LimitRange" $quantity) -}}
 {{- end -}}
 {{- mulf (float64 $number) (get $scale $unit) -}}
 {{- end -}}
 
-{{- /* Resolve CPU only for BuildConfigs. Fixed per-build limits require no policy lookup. */ -}}
-{{- define "entityfacts-ng.buildResources" -}}
+{{- /* Resolve CPU for the refresh CronJob and its builds. A fixed limit skips the policy lookup. */ -}}
+{{- define "entityfacts-ng.refreshResources" -}}
 {{- $resources := deepCopy .resources -}}
 {{- $requests := get $resources "requests" | default dict -}}
 {{- $limits := get $resources "limits" | default dict -}}
@@ -57,11 +57,11 @@ Project development assisted by OpenAI Codex (GPT-6).
   {{- $request := maxf $minRequest (ceil (mulf $requestedCores 1000)) -}}
   {{- if ge $maximum 0.0 -}}
     {{- $maximum = floor (mulf $maximum 1000) -}}
-    {{- if lt $maximum $minRequest -}}{{ fail "Build CPU LimitRanges have conflicting minimum and maximum values" }}{{- end -}}
+    {{- if lt $maximum $minRequest -}}{{ fail "CPU LimitRanges have conflicting minimum and maximum values" }}{{- end -}}
     {{- $request = minf $request $maximum -}}
   {{- end -}}
   {{- if ge $ratio 0.0 -}}
-    {{- if lt $ratio 1.0 -}}{{ fail "Build CPU maxLimitRequestRatio must allow a limit at least as large as the request" }}{{- end -}}
+    {{- if lt $ratio 1.0 -}}{{ fail "CPU maxLimitRequestRatio must allow a limit at least as large as the request" }}{{- end -}}
     {{- if ge $maximum 0.0 -}}
       {{- /* Reserve only what the project requires to use its hard maximum. */ -}}
       {{- $request = maxf $request (ceil (divf $maximum $ratio)) -}}
@@ -71,7 +71,7 @@ Project development assisted by OpenAI Codex (GPT-6).
   {{- end -}}
   {{- $limit := ternary (maxf $request (floor (mulf $fallback 1000))) $maximum (lt $maximum 0.0) -}}
   {{- if or (lt $limit 1.0) (lt $limit $request) -}}
-    {{- fail "The build CPU request and LimitRange cannot produce a positive CPU limit at least as large as the request" -}}
+    {{- fail "The CPU request and LimitRange cannot produce a positive CPU limit at least as large as the request" -}}
   {{- end -}}
   {{- $_ := set $requests "cpu" (printf "%.0fm" $request) -}}
   {{- $_ = set $limits "cpu" (printf "%.0fm" $limit) -}}
