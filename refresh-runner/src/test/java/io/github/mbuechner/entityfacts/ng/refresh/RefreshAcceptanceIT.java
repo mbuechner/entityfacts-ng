@@ -44,6 +44,9 @@ class RefreshAcceptanceIT {
     private static final Path TOOL = ROOT.resolve("dump-tool/target/entityfacts-ng-dump-tool.jar");
     private static final String SERVICE = "service/target/entityfacts-ng-service.jar";
     private static final String PUBLIC_BASE = "https://data.example.org/entityfacts/";
+    private static final String FIRST = "20261201-011500-aaaaaaaaaaaa";
+    private static final String SECOND = "20261202-011500-bbbbbbbbbbbb";
+    private static final String THIRD = "20261203-011500-cccccccccccc";
     private static final List<String> PROFILES = List.of("download", "jsonld", "sparkey");
     private static final Set<String> FIXTURE_OS_ENV = Set.of("PATH", "SYSTEMROOT", "WINDIR", "TEMP", "TMP", "TMPDIR",
             "HOME", "USERPROFILE", "LOCALAPPDATA", "LANG", "LC_ALL", "LD_LIBRARY_PATH", "DYLD_LIBRARY_PATH");
@@ -108,42 +111,43 @@ class RefreshAcceptanceIT {
         Path dumps = Files.createDirectory(temp.resolve("dumps"));
         try (var cluster = new LocalCluster(temp, dumps)) {
             var store = new TestStore(dumps, cluster);
-            run(store, "fixture-a", 2);
-            String log = Files.readString(temp.resolve("fixture-a/runner.log"));
+            run(store, FIRST, 2);
+            String log = Files.readString(temp.resolve(FIRST).resolve("runner.log"));
             assertTrue(log.contains(" INFO Dump complete | Written 1 | PICA 1 read | MySQL 0 rows (0 queries)"
                     + " | Wikimedia 0 HTTP requests (0 retries, 0 failed, 0 failed batches)"
                     + " | Commons metadata 0 found, 0 missing | SQLite off | "), log);
             assertTrue(log.contains(" INFO Dump complete | Written 1 | NDJSON 1 read | "), log);
-            assertFalse(Files.exists(temp.resolve("fixture-a/data/gnd-auswahl.pica.gz")));
-            assertTrue(Files.isRegularFile(temp.resolve("fixture-a/data/source.pica")));
-            verifyPublication("first", "fixture-a", 1, dumps, cluster);
-            run(store, "fixture-b", 0);
-            verifyPublication("edited-profile", "fixture-b", 2, dumps, cluster);
+            assertFalse(Files.exists(temp.resolve(FIRST).resolve("data/gnd-auswahl.pica.gz")));
+            assertTrue(Files.isRegularFile(temp.resolve(FIRST).resolve("data/source.pica")));
+            verifyPublication("first", FIRST, 1, dumps, cluster);
+            run(store, SECOND, 0);
+            verifyPublication("edited-profile", SECOND, 2, dumps, cluster);
 
             cluster.fault = Fault.BUILD;
-            var buildFailure = assertThrows(IOException.class, () -> run(store, "fixture-build", 0));
+            var buildFailure = assertThrows(IOException.class, () -> run(store, "20261202-020000-000000000001", 0));
             assertTrue(buildFailure.getMessage().contains("podman build failed"), buildFailure::toString);
-            verifyPublication("build", "fixture-b", 2, dumps, cluster);
+            verifyPublication("build", SECOND, 2, dumps, cluster);
 
             cluster.fault = Fault.CORRUPT;
-            var invalid = assertThrows(IOException.class, () -> run(store, "fixture-corrupt", 0));
+            var invalid = assertThrows(IOException.class, () -> run(store, "20261202-030000-000000000002", 0));
             assertTrue(invalid.getMessage().contains("exited before readiness"), invalid::toString);
             System.out.println("Rejected unreadable candidate " + cluster.candidate);
-            verifyPublication("corrupt", "fixture-b", 2, dumps, cluster);
+            verifyPublication("corrupt", SECOND, 2, dumps, cluster);
 
             cluster.fault = Fault.ROLLOUT;
-            assertThrows(RolloutFailure.class, () -> run(store, "fixture-rollout", 0));
-            verifyPublication("rollout-rollback", "fixture-b", 2, dumps, cluster);
+            assertThrows(RolloutFailure.class, () -> run(store, "20261202-040000-000000000003", 0));
+            verifyPublication("rollout-rollback", SECOND, 2, dumps, cluster);
 
             select(3);
             store.stopBeforePublication = true;
-            assertThrows(InterruptedPublication.class, () -> run(store, "fixture-c", 0));
+            assertThrows(InterruptedPublication.class, () -> run(store, THIRD, 0));
             assertTrue(Files.exists(dumps.resolve("pending.json")));
-            assertEquals("fixture-c", cluster.current().release());
-            assertTrue(Files.isSameFile(dumps.resolve("entityfacts.ndjson.gz"), store.archive("fixture-b")));
-            verifyDownload(cluster, store.archive("fixture-b"));
+            assertEquals(THIRD, cluster.current().release());
+            Path previousDump = dumps.resolve("authorities-gnd_entityfacts_20261202-011500.ndjson.gz");
+            assertTrue(Files.isSameFile(previousDump, store.archive(SECOND)));
+            verifyDownload(cluster, previousDump);
             new TestStore(dumps, cluster).recover();
-            verifyPublication("recovery", "fixture-c", 3, dumps, cluster);
+            verifyPublication("recovery", THIRD, 3, dumps, cluster);
             assertFalse(Files.exists(dumps.resolve("pending.json")));
         }
     }
@@ -201,8 +205,9 @@ class RefreshAcceptanceIT {
 
     private static void verifyPublication(String scenario, String id, long count, Path dumps, LocalCluster cluster)
             throws Exception {
-        Path dump = dumps.resolve("entityfacts.ndjson.gz");
-        assertTrue(Files.isSameFile(dump, dumps.resolve("releases").resolve(id).resolve(dump.getFileName())));
+        Path dump = dumps.resolve("authorities-gnd_entityfacts_" + id.substring(0, 15) + ".ndjson.gz");
+        assertTrue(Files.isSameFile(dump, dumps.resolve("releases").resolve(id).resolve("entityfacts.ndjson.gz")));
+        assertTrue(Files.isSameFile(dump, dumps.resolve("entityfacts.ndjson.gz")));
         assertEquals(id, cluster.current().release());
         assertTrue(Files.readString(dumps.resolve("published.json")).contains(cluster.current().image()));
         try (var gzip = new GZIPInputStream(Files.newInputStream(dump));
@@ -212,7 +217,7 @@ class RefreshAcceptanceIT {
             assertEquals(PUBLIC_BASE + "118577166", first.at("/describedBy/@id").asString());
             assertEquals(count - 1, reader.lines().count());
         }
-        CandidateProbe.verify(cluster.production.url(), dump);
+        CandidateProbe.verify(cluster.production.url(), dump, id);
         verifyDownload(cluster, dump);
         byte[] sha = MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(dump));
         System.out.printf("EVIDENCE %s %s %s %s%n", scenario, id, cluster.current().image(),
@@ -225,10 +230,11 @@ class RefreshAcceptanceIT {
         var index = deadline.send(cluster.http, HttpRequest.newBuilder(base.resolve("/dumps/")).GET().build(),
                 HttpResponse.BodyHandlers.ofString(UTF_8));
         assertEquals(200, index.statusCode());
-        var link = Pattern.compile("<a href=\"([^\"]+)\">entityfacts\\.ndjson\\.gz</a>").matcher(index.body());
-        assertTrue(link.find(), index::body);
-        URI downloadUri = index.uri().resolve(link.group(1));
-        assertEquals(base.resolve("/dumps/entityfacts.ndjson.gz"), downloadUri);
+        URI downloadUri = base.resolve("/dumps/" + expectedDump.getFileName());
+        var links = Pattern.compile("href=\"([^\"]+)\"").matcher(index.body()).results()
+                .map(match -> index.uri().resolve(match.group(1))).toList();
+        assertTrue(links.contains(downloadUri), index::body);
+        assertFalse(links.contains(base.resolve("/dumps/entityfacts.ndjson.gz")), index::body);
         assertFalse(index.body().contains("pending.json"));
         assertFalse(index.body().contains("published.json"));
         var request = HttpRequest.newBuilder(downloadUri)
@@ -258,9 +264,9 @@ class RefreshAcceptanceIT {
         }
 
         @Override
-        void publish(Release target) throws IOException {
+        void publish(Release target, Release obsolete) throws IOException {
             if (stopBeforePublication) throw new InterruptedPublication();
-            super.publish(target);
+            super.publish(target, obsolete);
         }
     }
 
@@ -313,10 +319,10 @@ class RefreshAcceptanceIT {
         }
 
         @Override
-        public void testCandidate(String image, Path dump) throws Exception {
-            Running running = start(image);
+        public void testCandidate(Release target, Path dump) throws Exception {
+            Running running = start(target);
             try {
-                CandidateProbe.verify(running.url(), dump);
+                CandidateProbe.verify(running.url(), dump, target.release());
             } finally {
                 remove(running.name());
             }
@@ -334,18 +340,20 @@ class RefreshAcceptanceIT {
                 fault = Fault.NONE;
                 throw new RolloutFailure("Injected rollout timeout");
             }
-            Running next = start(target.image());
+            Running next = start(target);
             if (production != null) remove(production.name());
             production = next;
         }
 
-        private Running start(String image) throws Exception {
+        private Running start(Release target) throws Exception {
+            String image = target.image();
             String name = "entityfacts-acceptance-" + UUID.randomUUID();
             containers.add(name); // Also covers cleanup after a failed stop of the previous release.
             var startup = Deadline.after(Duration.ofSeconds(60));
             try {
                 podman(startup, "run", "-d", "--name", name, "--pull=never", "--read-only", "--read-only-tmpfs=false",
                         "--user", "27341:0", "--cap-drop=ALL", "--tmpfs", "/tmp:rw,exec,nosuid,nodev",
+                        "--env", "ENTITYFACTS_NG_DUMP_VERSION=" + target.release(),
                         "--volume", dumps.toAbsolutePath() + ":/dumps:ro",
                         "-p", "127.0.0.1::8080", image);
                 URI base = URI.create("http://" + podman(startup, "port", name, "8080/tcp"));

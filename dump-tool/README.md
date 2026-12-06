@@ -26,6 +26,8 @@ java -jar dump-tool/target/entityfacts-ng-dump-tool.jar --input data/examples/gn
 | [jsonld](../jobs/jsonld/.env.example) | PICA+-Datei, optional MySQL und Wikimedia Commons | `data/entityfacts.ndjson.gz` |
 | [sparkey](../jobs/sparkey/.env.example) | genau diesen NDJSON-Dump | `data/entityfacts.sparkey/{records.spi,records.spl}` |
 
+Die Pfade in der Tabelle gelten für die lokalen Jobprofile. In OpenShift veröffentlicht der Runner den fertigen Dump unter `/dumps/authorities-gnd_entityfacts_<yyyyMMdd-HHmmss>.ndjson.gz`. Der Zeitstempel bezeichnet den Start des Laufs in UTC.
+
 Für einen neuen Checkout die drei Vorlagen in ihre Jobverzeichnisse kopieren. Die folgenden Bash-Befehle erhalten vorhandene Profile.
 
 ```sh

@@ -24,11 +24,11 @@ public interface Cluster {
     String build(Path snapshot) throws Exception;
     /**
      * Verifies a record and its ETag on a temporary service running the candidate digest.
-     * @param image immutable pull reference
+     * @param target dump release and immutable pull reference to verify together
      * @param dump gzip-compressed NDJSON used to build the index
      * @throws Exception if startup or comparison fails
      */
-    void testCandidate(String image, Path dump) throws Exception;
+    void testCandidate(Release target, Path dump) throws Exception;
     /**
      * Changes the Deployment only while it still points at the expected release.
      * @param previous release observed before the switch

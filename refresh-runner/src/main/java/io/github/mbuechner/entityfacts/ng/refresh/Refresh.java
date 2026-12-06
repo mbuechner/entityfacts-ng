@@ -69,7 +69,7 @@ public final class Refresh {
         Files.createDirectory(dump.getParent());
         generate.run(dump, snapshot);
         Release target = new Release(id, store.cluster.build(snapshot));
-        store.cluster.testCandidate(target.image(), dump);
+        store.cluster.testCandidate(target, dump);
         store.record(target);
         store.promote(target);
     }

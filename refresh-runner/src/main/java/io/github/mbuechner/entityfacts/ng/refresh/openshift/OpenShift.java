@@ -230,20 +230,20 @@ public final class OpenShift implements Cluster {
     }
 
     @Override
-    public void testCandidate(String image, Path dump) throws Exception {
+    public void testCandidate(Release target, Path dump) throws Exception {
         System.out.println("candidate: Scanning the compressed JSON-LD dump for its last record to check the service response");
         byte[] expected = CandidateProbe.lastRow(dump);
         String pod = name + "-candidate";
         String path = pods + "/" + pod;
         var deadline = deadline("CANDIDATE_TIMEOUT_SECONDS");
         var spec = (ObjectNode) get(deployments, deadline).at("/spec/template/spec");
-        ((ObjectNode) spec.path("containers").get(serviceIndex(spec))).put("image", image);
+        ((ObjectNode) spec.path("containers").get(serviceIndex(spec))).put("image", target.image());
         spec.put("restartPolicy", "Never").put("automountServiceAccountToken", false);
         var owner = Map.of("apiVersion", "batch/v1", "kind", "Job",
                 "name", env.get("JOB_NAME"), "uid", env.get("JOB_UID"));
         String attempt = UUID.randomUUID().toString();
         var metadata = Map.of("name", pod, "ownerReferences", List.of(owner),
-                "labels", Map.of(CANDIDATE, name), "annotations", Map.of(ATTEMPT, attempt));
+                "labels", Map.of(CANDIDATE, name), "annotations", Map.of(ATTEMPT, attempt, RELEASE, target.release()));
         var candidate = Map.of("apiVersion", "v1", "kind", "Pod", "metadata", metadata, "spec", spec);
         System.out.printf("candidate: Clearing any previous test Pod before creating %s%n", pod);
         var progress = new WaitStatus("candidate: Pod " + pod);
@@ -276,7 +276,7 @@ public final class OpenShift implements Cluster {
                         System.out.printf("candidate: Pod %s is ready, checking the last dump record over HTTP%n", pod);
                         var address = InetAddress.ofLiteral(status.path("podIP").stringValue()).getHostAddress();
                         var base = new URI("http", null, address, 8080, null, null, null);
-                        CandidateProbe.verify(base, expected, deadline);
+                        CandidateProbe.verify(base, expected, target.release(), deadline);
                         return;
                     }
                 }

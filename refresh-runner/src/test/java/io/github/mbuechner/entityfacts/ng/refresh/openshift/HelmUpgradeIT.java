@@ -343,6 +343,9 @@ class HelmUpgradeIT {
                 assertTrue(upgraded.contains("  replicas: " + (hpa ? 7 : 3) + "\n"));
                 assertTrue(upgraded.contains("image: \"" + IMAGE + "\""));
                 assertTrue(upgraded.contains("mbuechner.github.io/release: \"release-fixture\""));
+                String service = workload(upgraded, "Deployment", "name: service");
+                assertTrue(service.contains("name: ENTITYFACTS_NG_DUMP_VERSION"));
+                assertTrue(service.contains("fieldPath: metadata.annotations['mbuechner.github.io/release']"));
                 assertEquals(3L, upgraded.lines().map(String::strip)
                         .filter("app.kubernetes.io/name: entityfacts"::equals).count());
                 assertTrue(upgraded.contains("secretName: \"legacy-download\""));

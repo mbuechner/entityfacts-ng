@@ -13,9 +13,13 @@ import java.nio.file.Path;
 import java.nio.file.attribute.PosixFileAttributeView;
 import java.nio.file.attribute.PosixFilePermission;
 import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.Comparator;
 import java.util.HashSet;
+import java.util.Locale;
+import java.util.regex.Pattern;
 
 import tools.jackson.databind.ObjectMapper;
 
@@ -27,6 +31,9 @@ import static java.nio.file.StandardOpenOption.WRITE;
 /** Persistent state of one Deployment, always accessed under the dump PVC's exclusive lock. */
 class ReleaseStore {
     private static final ObjectMapper JSON = new ObjectMapper();
+    private static final Pattern GENERATED_ID = Pattern.compile("([0-9]{8}-[0-9]{6})-[0-9a-f]{12}");
+    private static final DateTimeFormatter UTC_STAMP = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss", Locale.ROOT)
+            .withZone(ZoneOffset.UTC);
     /** Records intent before the first Deployment change, including the direction to resume after a crash. */
     private record Journal(Release previous, Release target, boolean rollback) {}
 
@@ -35,7 +42,7 @@ class ReleaseStore {
     private final Path releases;
     private final Path pending;
     private final Path published;
-    private final Path publicDump;
+    private final Path legacyDump;
 
     ReleaseStore(Path root, Cluster cluster) throws IOException {
         this.cluster = cluster;
@@ -43,13 +50,25 @@ class ReleaseStore {
         releases = Files.createDirectories(root.resolve("releases"));
         pending = root.resolve("pending.json");
         published = root.resolve("published.json");
-        publicDump = root.resolve("entityfacts.ndjson.gz");
+        legacyDump = root.resolve("entityfacts.ndjson.gz");
     }
 
     Path archive(String id) {
         Release.requireId(id);
         if ("bootstrap".equals(id)) throw new IllegalArgumentException("Bootstrap has no archive");
         return releases.resolve(id).resolve("entityfacts.ndjson.gz");
+    }
+
+    /** Scheduled releases carry their UTC start time in the ID. Older custom IDs use the archive mtime. */
+    private Path datedDump(String id) throws IOException {
+        var generated = GENERATED_ID.matcher(id);
+        String timestamp = generated.matches() ? generated.group(1)
+                : UTC_STAMP.format(Files.getLastModifiedTime(archive(id)).toInstant());
+        return root.resolve("authorities-gnd_entityfacts_" + timestamp + ".ndjson.gz");
+    }
+
+    private static boolean linksTo(Path name, Path archive) throws IOException {
+        return Files.isRegularFile(name, LinkOption.NOFOLLOW_LINKS) && Files.isSameFile(name, archive);
     }
 
     Release manifest(String id) throws IOException {
@@ -97,10 +116,13 @@ class ReleaseStore {
     private Release current() throws Exception {
         Release live = cluster.current();
         if (live.bootstrap()) {
-            if (Files.exists(published) || Files.exists(publicDump)) throw new IOException("Bootstrap has published data");
+            if (Files.exists(published) || Files.exists(legacyDump)) throw new IOException("Bootstrap has published data");
         } else if (!JSON.readValue(Files.readAllBytes(published), Release.class).equals(live)
-                || !Files.isSameFile(publicDump, archive(live.release()))) {
+                || !linksTo(legacyDump, archive(live.release()))) {
             throw new IOException("Deployment differs from the published dump");
+        } else {
+            // Releases published by older runners only have the stable link. Migrate without copying the dump.
+            ensureDatedLink(live, live);
         }
         return live;
     }
@@ -113,6 +135,7 @@ class ReleaseStore {
             System.out.printf("publish: Release %s is already published%n", target.release());
             return;
         }
+        checkDatedLink(target, previous);
         Journal journal = new Journal(previous, target, false);
         save(pending, journal);
         apply(journal);
@@ -141,7 +164,7 @@ class ReleaseStore {
     private void apply(Journal journal) throws Exception {
         if (journal.rollback()) {
             switchTo(journal.target(), journal.previous());
-            finish(journal.previous());
+            finish(journal.previous(), journal.target());
             return;
         }
         try {
@@ -152,10 +175,10 @@ class ReleaseStore {
             System.err.printf("rollback: Rollout of %s failed (%s). Restoring %s%n",
                     journal.target().release(), failure.getMessage(), journal.previous().release());
             switchTo(journal.target(), journal.previous());
-            finish(journal.previous());
+            finish(journal.previous(), journal.target());
             throw failure;
         }
-        finish(journal.target());
+        finish(journal.target(), journal.previous());
     }
 
     private void switchTo(Release from, Release to) throws Exception {
@@ -167,16 +190,17 @@ class ReleaseStore {
         cluster.waitRollout(to);
     }
 
-    private void finish(Release target) throws IOException {
+    private void finish(Release target, Release obsolete) throws IOException {
         System.out.println(target.bootstrap()
                 ? "publish: Restoring the empty installation and removing the public dump"
                 : "publish: Making the dump for release " + target.release() + " available for download");
-        publish(target);
+        publish(target, obsolete);
         clearJournal();
         if (target.bootstrap()) {
             System.out.println("publish: Empty installation restored. No dump is published");
         } else {
-            System.out.printf("publish: Release %s is live | download=/dumps/entityfacts.ndjson.gz%n", target.release());
+            System.out.printf("publish: Release %s is live | download=/dumps/%s%n", target.release(),
+                    datedDump(target.release()).getFileName());
         }
     }
 
@@ -185,22 +209,57 @@ class ReleaseStore {
         syncDir(root);
     }
 
-    /** Replaces the public name with a hard link on the same volume so existing downloads can finish. */
-    void publish(Release target) throws IOException {
+    /** Replays all public link changes before the journal is cleared. Open downloads keep their original inode. */
+    void publish(Release target, Release obsolete) throws IOException {
         Path temp = root.resolve(".publish.tmp");
         Files.deleteIfExists(temp);
         if (target.bootstrap()) {
-            Files.deleteIfExists(publicDump);
+            Files.deleteIfExists(legacyDump);
             Files.deleteIfExists(published);
-            syncDir(root);
         } else {
             Path dump = archive(target.release());
-            if (!Files.exists(publicDump) || !Files.isSameFile(dump, publicDump)) {
+            ensureDatedLink(target, obsolete);
+            if (!linksTo(legacyDump, dump)) {
                 Files.createLink(temp, dump);
-                Files.move(temp, publicDump, ATOMIC_MOVE, REPLACE_EXISTING);
+                Files.move(temp, legacyDump, ATOMIC_MOVE, REPLACE_EXISTING);
             }
             save(published, target);
         }
+        if (!obsolete.bootstrap() && (target.bootstrap() || !datedDump(obsolete.release()).equals(datedDump(target.release())))) {
+            removeDatedLink(obsolete.release());
+        }
+        syncDir(root);
+    }
+
+    /** A same-second publication may replace its predecessor's link, but never a user-provided dump. */
+    private void checkDatedLink(Release target, Release previous) throws IOException {
+        Path name = datedDump(target.release());
+        if (Files.exists(name, LinkOption.NOFOLLOW_LINKS) && !linksTo(name, archive(target.release()))
+                && (previous.bootstrap() || !name.equals(datedDump(previous.release()))
+                    || !linksTo(name, archive(previous.release())))) {
+            throw new IOException("Public dump name already in use: " + name.getFileName());
+        }
+    }
+
+    private void ensureDatedLink(Release target, Release previous) throws IOException {
+        Path name = datedDump(target.release());
+        Path dump = archive(target.release());
+        if (linksTo(name, dump)) return;
+        if (Files.exists(name, LinkOption.NOFOLLOW_LINKS)) {
+            checkDatedLink(target, previous);
+            Path temp = root.resolve(".publish.tmp");
+            Files.deleteIfExists(temp);
+            Files.createLink(temp, dump);
+            Files.move(temp, name, ATOMIC_MOVE, REPLACE_EXISTING);
+        } else {
+            Files.createLink(name, dump);
+        }
+        syncDir(root);
+    }
+
+    private void removeDatedLink(String id) throws IOException {
+        Path name = datedDump(id);
+        if (linksTo(name, archive(id))) Files.delete(name);
     }
 
     void prune(int days) throws Exception {
@@ -217,9 +276,11 @@ class ReleaseStore {
         try (var entries = Files.newDirectoryStream(releases)) {
             for (Path dir : entries) {
                 String id = dir.getFileName().toString();
-                if (!id.matches("[0-9]{8}-[0-9]{6}-[0-9a-f]{12}") || id.equals(active)
+                if (!GENERATED_ID.matcher(id).matches() || id.equals(active)
                         || !Files.isDirectory(dir, LinkOption.NOFOLLOW_LINKS)
                         || !Files.getLastModifiedTime(dir).toInstant().isBefore(cutoff)) continue;
+                // Older runners may have switched the stable link while a dated link remained on the PVC.
+                if (Files.isRegularFile(archive(id))) removeDatedLink(id);
                 // walk does not follow symbolic links. Delete only generated release directories.
                 try (var paths = Files.walk(dir)) {
                     for (Path path : paths.sorted(Comparator.reverseOrder()).toList()) Files.delete(path);

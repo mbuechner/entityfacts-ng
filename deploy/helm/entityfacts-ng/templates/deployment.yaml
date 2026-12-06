@@ -65,6 +65,10 @@ spec:
               value: /data
             - name: ENTITYFACTS_NG_DUMPS
               value: /dumps
+            - name: ENTITYFACTS_NG_DUMP_VERSION
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.annotations['mbuechner.github.io/release']
           ports:
             - name: http
               containerPort: 8080

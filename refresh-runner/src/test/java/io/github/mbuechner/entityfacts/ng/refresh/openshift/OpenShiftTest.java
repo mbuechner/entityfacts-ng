@@ -289,14 +289,14 @@ class OpenShiftTest {
     @Test
     void unreadableDumpFailsBeforeAnyCandidateApiRequest() {
         serve(exchange -> fail("Unexpected candidate API request for a missing dump"));
-        assertThrows(NoSuchFileException.class, () -> cluster.testCandidate(REPOSITORY + "@" + DIGEST,
+        assertThrows(NoSuchFileException.class, () -> cluster.testCandidate(new Release("fixture", REPOSITORY + "@" + DIGEST),
                 temp.resolve("missing.ndjson.gz")));
     }
 
     @Test
     void podOutsideTheServiceKeepsProbesAndReadOnlyMountsAndMustReachReady() throws Exception {
         String path = PODS;
-        String image = REPOSITORY + "@" + DIGEST;
+        var target = new Release("20261204-145429-e01ab74d041c", REPOSITORY + "@" + DIGEST);
         var probe = Map.of("httpGet", Map.of("path", "/health/ready", "port", "http"));
         var mount = Map.of("name", "tmp", "mountPath", "/tmp");
         var security = Map.of("readOnlyRootFilesystem", true);
@@ -319,7 +319,8 @@ class OpenShiftTest {
                 assertEquals("fixture", pod.at("/metadata/ownerReferences/0/name").stringValue());
                 assertFalse(pod.at("/spec/automountServiceAccountToken").booleanValue());
                 assertEquals("Never", pod.at("/spec/restartPolicy").stringValue());
-                assertEquals(image, pod.at("/spec/containers/0/image").stringValue());
+                assertEquals(target.image(), pod.at("/spec/containers/0/image").stringValue());
+                assertEquals(target.release(), pod.path("metadata").path("annotations").path(RELEASE).stringValue());
                 assertEquals(JSON.valueToTree(probe), pod.at("/spec/containers/0/readinessProbe"));
                 assertEquals(JSON.valueToTree(security), pod.at("/spec/containers/0/securityContext"));
                 assertEquals(JSON.valueToTree(mount), pod.at("/spec/containers/0/volumeMounts/0"));
@@ -342,7 +343,7 @@ class OpenShiftTest {
             }
         });
         Path dump = candidateDump();
-        var error = assertThrows(IOException.class, () -> cluster.testCandidate(image, dump));
+        var error = assertThrows(IOException.class, () -> cluster.testCandidate(target, dump));
         assertEquals("Candidate stopped: Failed", error.getMessage());
         assertEquals(1, error.getSuppressed().length);
         assertTrue(error.getSuppressed()[0].getMessage().contains("returned HTTP 500"));
@@ -395,11 +396,11 @@ class OpenShiftTest {
             }
         });
         Path dump = candidateDump();
-        String image = REPOSITORY + "@" + DIGEST;
-        assertThrows(IOException.class, () -> cluster.testCandidate(image, dump));
+        var target = new Release("fixture", REPOSITORY + "@" + DIGEST);
+        assertThrows(IOException.class, () -> cluster.testCandidate(target, dump));
         assertNull(created.get());
         assertEquals(1, deletes.get());
-        assertThrows(IOException.class, () -> cluster.testCandidate(image, dump));
+        assertThrows(IOException.class, () -> cluster.testCandidate(target, dump));
         assertNotNull(created.get());
         assertEquals(1, deletes.get());
     }

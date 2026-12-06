@@ -10,6 +10,7 @@ import java.net.URI;
 import java.util.Arrays;
 import java.util.Objects;
 
+import jakarta.servlet.ServletException;
 import org.apache.catalina.connector.Request;
 import org.apache.catalina.connector.Response;
 import org.apache.catalina.valves.ErrorReportValve;
@@ -19,7 +20,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 
-/** Renders RFC 9457 responses for servlet errors and errors reported by Tomcat itself. */
+/** Identifies the responding snapshot and renders RFC 9457 errors, including those reported by Tomcat itself. */
 public final class ProblemReportValve extends ErrorReportValve {
     private static final URI ABOUT_BLANK = URI.create("about:blank");
     private static final JsonWriter<ProblemDetail> JSON = JsonWriter.of(members -> {
@@ -28,6 +29,18 @@ public final class ProblemReportValve extends ErrorReportValve {
         members.add("status", ProblemDetail::getStatus);
         members.add("detail", ProblemDetail::getDetail);
     });
+    private final DumpVersion dump;
+
+    ProblemReportValve(DumpVersion dump) {
+        this.dump = dump;
+    }
+
+    /** Adds metadata before downstream code may commit a response or begin a streaming download. */
+    @Override
+    public void invoke(Request request, Response response) throws IOException, ServletException {
+        dump.addHeaders(response);
+        super.invoke(request, response);
+    }
 
     /**
      * Writes an English problem document while the response is still available for an error
@@ -51,6 +64,7 @@ public final class ProblemReportValve extends ErrorReportValve {
         response.setHeader("Content-Language", "en");
         response.setHeader("Cache-Control", "no-store");
         // Connector errors precede MVC routing. Tomcat may also reset headers on a 500.
+        dump.addHeaders(response);
         response.setHeader("Access-Control-Allow-Origin", "*");
         response.setHeader("Access-Control-Expose-Headers", String.join(", ", PublicHttpConfiguration.EXPOSED_HEADERS));
         if (status == 405) response.setHeader("Allow", PublicHttpConfiguration.ALLOWED_METHODS);

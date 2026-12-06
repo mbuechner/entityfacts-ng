@@ -9,16 +9,34 @@ Project development assisted by OpenAI Codex (GPT-6).
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>entityfacts-ng JSON-LD dumps</title>
+  <style>
+    body { margin: 2rem auto; max-width: 72rem; padding: 0 1rem; color: #202124; background: white; }
+    h1 { font: bold 1.8rem "PT Serif", Georgia, serif; }
+    table { width: 100%; border-collapse: collapse; font: .9rem/1.5 "IBM Plex Mono", Consolas, monospace; }
+    th, td { padding: .5rem .75rem; text-align: left; vertical-align: top; }
+    thead { border-block: 1px solid #838991; }
+    tbody tr { border-bottom: 1px solid #e1e4e8; }
+    th:first-child, td:first-child { padding-left: 0; overflow-wrap: anywhere; }
+    th:last-child, td:last-child { padding-right: 0; text-align: right; white-space: nowrap; }
+    small { display: block; color: #50555b; }
+  </style>
 </head>
 <body>
   <main>
     <h1>JSON-LD dumps</h1>
     {{#hasFiles}}
-    <ul>
-      {{#files}}
-      <li><a href="{{href}}">{{name}}</a></li>
-      {{/files}}
-    </ul>
+    <table>
+      <thead><tr><th scope="col">Name</th><th scope="col">Timestamp (UTC)</th><th scope="col">Size</th></tr></thead>
+      <tbody>
+        {{#files}}
+        <tr>
+          <td><a href="{{href}}">{{name}}</a></td>
+          <td><time datetime="{{timestamp}}">{{displayTime}}</time>{{#fileTime}}<small>File modified</small>{{/fileTime}}</td>
+          <td title="{{bytes}} bytes">{{displaySize}}</td>
+        </tr>
+        {{/files}}
+      </tbody>
+    </table>
     {{/hasFiles}}
     {{^hasFiles}}
     <p>No dumps are available.</p>

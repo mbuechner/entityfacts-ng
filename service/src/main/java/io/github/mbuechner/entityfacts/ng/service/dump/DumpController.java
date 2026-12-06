@@ -16,7 +16,14 @@ import java.nio.file.NoSuchFileException;
 import java.nio.file.NotDirectoryException;
 import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import java.time.format.ResolverStyle;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -44,6 +51,13 @@ import static java.nio.file.StandardOpenOption.READ;
 @Controller
 @CrossOrigin("*")
 final class DumpController {
+    private static final String PUBLISHED_PREFIX = "authorities-gnd_entityfacts_";
+    private static final DateTimeFormatter PUBLISHED_NAME = DateTimeFormatter
+            .ofPattern("'" + PUBLISHED_PREFIX + "'uuuuMMdd-HHmmss'.ndjson.gz'", Locale.ROOT)
+            .withResolverStyle(ResolverStyle.STRICT);
+    private static final DateTimeFormatter DISPLAY_TIME = DateTimeFormatter
+            .ofPattern("uuuu-MM-dd HH:mm:ss", Locale.ROOT).withZone(ZoneOffset.UTC);
+
     private final Path directory;
     private final DumpListingView listingView;
 
@@ -69,7 +83,7 @@ final class DumpController {
         }
         try {
             Path file = directory.resolve(name);
-            if (!directory.equals(file.getParent()) || !isPublicFile(file)) {
+            if (!directory.equals(file.getParent()) || publicAttributes(file) == null) {
                 throw new ResponseStatusException(HttpStatus.NOT_FOUND);
             }
             // Repeat the no-follow check at open time in case the entry changed since the listing check.
@@ -91,12 +105,12 @@ final class DumpController {
                 || lower.endsWith(".jsonld.gz") || lower.endsWith(".ndjson.gz");
     }
 
-    private static boolean isPublicFile(Path file) throws IOException {
+    private static BasicFileAttributes publicAttributes(Path file) throws IOException {
         try {
-            return Files.readAttributes(file, BasicFileAttributes.class, NOFOLLOW_LINKS).isRegularFile()
-                    && !Files.isHidden(file);
+            var attributes = Files.readAttributes(file, BasicFileAttributes.class, NOFOLLOW_LINKS);
+            return attributes.isRegularFile() && !Files.isHidden(file) ? attributes : null;
         } catch (NoSuchFileException removed) {
-            return false;
+            return null;
         }
     }
 
@@ -104,30 +118,77 @@ final class DumpController {
      * Reads the current directory on each request. URLs are encoded as URI components before the
      * view escapes them for HTML.
      * @param request distinguishes the directory URL from its slashless alias
-     * @return the sorted file names and links, or the empty-directory view
+     * @return file names, links, timestamps and sizes, sorted by name
      */
     @GetMapping({"/dumps/", "/dumps"})
     ModelAndView listing(HttpServletRequest request) {
-        var names = new ArrayList<String>();
+        // Relative links retain the public path prefix even if a reverse proxy strips it upstream.
+        String base = request.getRequestURI().endsWith("/") ? "./" : "dumps/";
+        var files = new ArrayList<DumpFile>();
+        DumpFile legacy = null;
         try (var entries = Files.newDirectoryStream(directory)) {
             for (Path entry : entries) {
                 String name = entry.getFileName().toString();
-                if (isDumpName(name) && isPublicFile(entry)) {
-                    names.add(name);
-                }
+                if (!isDumpName(name)) continue;
+                var attributes = publicAttributes(entry);
+                if (attributes == null) continue;
+                var file = listedFile(name, base, attributes);
+                if (name.equals("entityfacts.ndjson.gz")) legacy = file;
+                else files.add(file);
             }
+            if (legacy != null && !hasTimestampedLink(directory.resolve(legacy.name()), files)) files.add(legacy);
         } catch (NoSuchFileException ignored) {
             // Local installations may not have generated a dump yet.
         } catch (IOException | DirectoryIteratorException e) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, null, e);
         }
-        names.sort(String::compareTo);
-        // Relative links retain the public path prefix even if a reverse proxy strips it upstream.
-        String base = request.getRequestURI().endsWith("/") ? "./" : "dumps/";
-        var files = names.stream().map(name -> Map.of(
-                "name", name,
-                "href", base + UriUtils.encode(name, UTF_8))).toList();
+        files.sort(Comparator.comparing(DumpFile::name));
         return new ModelAndView(listingView, Map.of("files", files, "hasFiles", !files.isEmpty()));
+    }
+
+    private boolean hasTimestampedLink(Path legacy, List<DumpFile> files) throws IOException {
+        for (DumpFile file : files) {
+            if (file.fileTime()) continue;
+            try {
+                if (Files.isSameFile(legacy, directory.resolve(file.name()))) return true;
+            } catch (NoSuchFileException removed) {
+                // A concurrent publication can remove the directory entry after the scan.
+            }
+        }
+        return false;
+    }
+
+    private static DumpFile listedFile(String name, String base, BasicFileAttributes attributes) {
+        String href = base + UriUtils.encode(name, UTF_8);
+        if (name.startsWith(PUBLISHED_PREFIX)) {
+            try {
+                var time = LocalDateTime.parse(name, PUBLISHED_NAME).toInstant(ZoneOffset.UTC);
+                return new DumpFile(name, href, time, false, attributes.size());
+            } catch (DateTimeParseException ignored) {
+                // A custom name may share the prefix without carrying a valid release timestamp.
+            }
+        }
+        return new DumpFile(name, href, attributes.lastModifiedTime().toInstant(), true, attributes.size());
+    }
+
+    /** One visible download. Files without a timestamped release name show their modification time. */
+    private record DumpFile(String name, String href, Instant timestamp, boolean fileTime, long bytes) {
+        private static final List<String> SIZE_UNITS = List.of("KiB", "MiB", "GiB", "TiB", "PiB", "EiB");
+
+        String displayTime() {
+            return DISPLAY_TIME.format(timestamp);
+        }
+
+        String displaySize() {
+            if (bytes < 1024) return bytes + " B";
+            double size = bytes / 1024.0;
+            int unit = 0;
+            while (size >= 1024 && unit < SIZE_UNITS.size() - 1) {
+                size /= 1024;
+                unit++;
+            }
+            return String.format(Locale.ROOT, "%.1f %s", size, SIZE_UNITS.get(unit));
+        }
     }
 
     private static void writeDownload(HttpServletRequest request, HttpServletResponse response,

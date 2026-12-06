@@ -26,7 +26,7 @@ Wir installieren das Helm-Release `daily` im OpenShift-Projekt `entityfacts-ng`.
    | `entityfacts-ng-sparkey` | [sparkey/.env.example](https://github.com/mbuechner/entityfacts-ng/blob/main/jobs/sparkey/.env.example) | Die Vorlage kann unverändert bleiben. |
 
    Der CronJob mountet den Key als Datei, etwa unter `/work/jobs/jsonld/.env`. Geänderte Werte liest der nächste Job. Wer eigene Secret-Namen verwendet, trägt sie unter `refresh.secrets.download`, `refresh.secrets.jsonld` und `refresh.secrets.sparkey` ein.
-3. **Chart öffnen.** In der Developer-Perspektive unter **+Add → Helm Chart** nach `entityfacts-ng` suchen und **Create** wählen. Fehlt der Eintrag, unter **Helm → Repositories → Create** ein Repository für das Projekt anlegen. Es heißt `entityfacts-ng` und hat die URL `https://mbuechner.github.io/entityfacts-ng/`. Ab OpenShift 4.22 gibt es einen direkten Weg über **Ecosystem → Helm → Helm Releases → Create → Helm chart URL**, etwa mit `https://mbuechner.github.io/entityfacts-ng/entityfacts-ng-0.4.10.tgz`. [Helm in der OpenShift-Konsole](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/building_applications/working-with-helm-charts)
+3. **Chart öffnen.** In der Developer-Perspektive unter **+Add → Helm Chart** nach `entityfacts-ng` suchen und **Create** wählen. Fehlt der Eintrag, unter **Helm → Repositories → Create** ein Repository für das Projekt anlegen. Es heißt `entityfacts-ng` und hat die URL `https://mbuechner.github.io/entityfacts-ng/`. Ab OpenShift 4.22 gibt es einen direkten Weg über **Ecosystem → Helm → Helm Releases → Create → Helm chart URL**, etwa mit `https://mbuechner.github.io/entityfacts-ng/entityfacts-ng-0.4.11.tgz`. [Helm in der OpenShift-Konsole](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/building_applications/working-with-helm-charts)
 4. **Release installieren.** Als **Release Name** `daily` eintragen. In der **YAML View** die Route einschalten und `refresh.image` leer lassen. Damit folgt der CronJob beim nächsten Helm-Upgrade dem neuen Chart. Bei der Installation per Paket-URL führt **Next** zu diesem Editor. Mit **Create** bzw. **Install** abschließen.
 
    ```yaml
@@ -78,11 +78,12 @@ oc logs -f "job/$job" --pod-running-timeout=10m
 oc wait --for=condition=complete --timeout=2m "job/$job"
 curl -fsS "https://$host/health/ready"
 curl -fsS "https://$host/dumps/"
+curl -fsS "https://$host/version"
 ```
 
 ## Runner im Cluster bauen
 
-Das veröffentlichte Chart enthält den geprüften Git-Commit seines Release-Tags. Bei einer Installation direkt aus dem Quellcode verwendet OpenShift den Tag zur Chart-Version, etwa `v0.4.10` für `version: 0.4.10`. Das Feld `appVersion` bezeichnet die enthaltene Softwareversion. Die BuildConfig `ef-daily-rb` baut mit Maven und Java 25 für die Architektur des Build-Knotens. Runner-Pods brauchen dieselbe Architektur. Der ImageStream `ef-daily` erhält einen Runner-Tag für Quelle und Version. Ist er bereits vorhanden, prüft Helm den Start des Images erneut. [Containerfile für den Runner](../../runner/Containerfile.source) · [Git als Build-Quelle in OpenShift](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/builds_using_buildconfig/creating-build-inputs)
+Das veröffentlichte Chart enthält den geprüften Git-Commit seines Release-Tags. Bei einer Installation direkt aus dem Quellcode verwendet OpenShift den Tag zur Chart-Version, etwa `v0.4.11` für `version: 0.4.11`. Das Feld `appVersion` bezeichnet die enthaltene Softwareversion. Die BuildConfig `ef-daily-rb` baut mit Maven und Java 25 für die Architektur des Build-Knotens. Runner-Pods brauchen dieselbe Architektur. Der ImageStream `ef-daily` erhält einen Runner-Tag für Quelle und Version. Ist er bereits vorhanden, prüft Helm den Start des Images erneut. [Containerfile für den Runner](../../runner/Containerfile.source) · [Git als Build-Quelle in OpenShift](https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/builds_using_buildconfig/creating-build-inputs)
 
 **Eigenen Git-Server verwenden.** Unter `refresh.runnerBuild.gitURI` die Clone-URL des Spiegels eintragen. Das Repository muss den Commit des Charts enthalten. Bei einem privaten Repository zusätzlich unter `refresh.runnerBuild.sourceSecret` den Namen eines OpenShift-Clone-Secrets im selben Projekt eintragen. Die drei `.env`-Secrets gehören ausschließlich zum Tageslauf.
 
@@ -120,8 +121,10 @@ Die Werte gelten für neue Jobs und Builds nach dem Upgrade. Die wirksamen Werte
 
 1. Das Tagesarchiv entsteht unter `/dumps/releases/<release>/entityfacts.ndjson.gz`. Genau daraus baut der Runner ein neues Paar `records.spi` und `records.spl`.
 2. Vier Dateien gehen als tar-Stream an `instantiatebinary` der BuildConfig `ef-daily`. Containerfile, Service-JAR und Indexpaar ergeben ein Image im ImageStream. Der Runner liest den Digest aus dem konkret gestarteten Build im Status `Complete`. Der Kandidatentag löst kein Deployment aus.
-3. Der Runner liest die letzte Dump-Zeile und startet den Kandidaten per Digest außerhalb des Service-Selektors. Der HTTP-Test verlangt Status 200, `application/ld+json`, identische Bytes und den erwarteten ETag.
-4. Vor dem Deployment-Patch hält `pending.json` den alten und neuen Stand fest. Sobald alle neuen Replikate bereit und verfügbar sind, ersetzt der Runner den öffentlichen Dump atomar durch einen Hardlink auf das Archiv. `published.json` und `releases/<release>/release.json` enthalten Release-ID und Image-Digest.
+3. Der Runner liest die letzte Dump-Zeile und startet den Kandidaten per Digest außerhalb des Service-Selektors. Der HTTP-Test prüft Status 200, `application/ld+json`, identische Bytes, den ETag und die Dump-Version. Kandidat und Produktions-Pods lesen ihre Release-ID beim Start aus der eigenen Pod-Annotation `mbuechner.github.io/release`.
+4. Vor dem Deployment-Patch hält `pending.json` den alten und neuen Stand fest. Sobald alle neuen Replikate bereit sind, veröffentlicht der Runner das Archiv unter `/dumps/authorities-gnd_entityfacts_<yyyyMMdd-HHmmss>.ndjson.gz`. Der Dateiname enthält die Startzeit des Exports in UTC. Der bisherige Link `/dumps/entityfacts.ndjson.gz` verweist ebenfalls auf den aktuellen Download. Beide verwenden dieselben Datenblöcke auf dem PVC.
+
+Mit `GET /version` lässt sich die aktive Release-ID samt Zeitstempel abfragen. Während eines Rollouts zeigt der Header `EntityFacts-Dump-Version` den Datenstand der antwortenden Replik. `published.json` und `releases/<release>/release.json` halten Release-ID und Image-Digest für Wiederanlauf und Rollback fest.
 
 Build- und Kandidatenfehler lassen den letzten freigegebenen Stand aktiv. Meldet das Deployment `ProgressDeadlineExceeded` oder läuft die gesamte Rollout-Frist ab, leitet der Runner den Rollback ein. Beim ersten Lauf führt der Rückweg zu null Repliken. Läuft eine einzelne API-Abfrage vor dieser Gesamtfrist in ein Timeout, bleibt das Journal erhalten. Auch nach einem Abbruch zwischen Rollout und Dateiaustausch prüft der nächste Job zuerst den Live-Stand und setzt die offene Veröffentlichung fort.
 
@@ -208,7 +211,7 @@ Nach Export und Indexaufbau meldet der Runner den Status von Build, Rollout und 
 ```text
 build: ef-daily-17 phase=Running | elapsed=60s
 rollout: Deployment ef-daily replicas desired=1 total=2 updated=1 ready=1 available=1 | elapsed=12s
-publish: Release 20261204-145429-e01ab74d041c is live | download=/dumps/entityfacts.ndjson.gz
+publish: Release 20261204-145429-e01ab74d041c is live | download=/dumps/authorities-gnd_entityfacts_20261204-145429.ndjson.gz
 ```
 
 `download` zählt gelesene GND-Sätze und geschriebene PICA-Sätze. In die Auswahl kommen die Typen `Tp`, `Tg`, `Tb` und `Tf`. `jsonld` zählt gelesene PICA-Sätze und geschriebene JSON-LD-Sätze. Enthält die PICA-Auswahl Umlenkungen (`u`, `zu`) oder Löschungen (`d`, `zd`), überspringt `jsonld` diese vor dem Mapping. `sparkey` baut daraus den Suchindex. Alle Zähler laufen ab Schrittbeginn. In der jeweiligen `.env` steuert `DUMP_PROGRESS_INTERVAL_SECONDS` den Abstand der Zwischenstände (Standard `30`, mit `0` bleibt die Schlussbilanz).

@@ -12,9 +12,12 @@ mvn -pl service clean verify
 podman build --layers=false -f deploy/container/Containerfile -t localhost/entityfacts-ng-service:dev .
 podman run --rm --read-only --read-only-tmpfs=false \
   --tmpfs /tmp:rw,exec,nosuid,nodev,mode=1777 \
+  --env ENTITYFACTS_NG_DUMP_VERSION \
   --volume "$(pwd)/data:/dumps:ro,Z" --cap-drop=ALL --security-opt=no-new-privileges \
   --publish 127.0.0.1:8080:8080 localhost/entityfacts-ng-service:dev
 ```
+
+`--env ENTITYFACTS_NG_DUMP_VERSION` übernimmt die zur Indexerstellung festgehaltene Release-ID aus der Shell. Damit liefern `/version` und die HTTP-Header den Datenstand. In OpenShift setzt das Helm-Chart diesen Wert.
 
 `ro` bindet das Verzeichnis schreibgeschützt ein. Mit aktivem SELinux vergibt `Z` für `data/` und seinen Inhalt ein privates Label für diesen Container. Teilen sich mehrere Container das Verzeichnis, `:ro,z` verwenden. Ohne SELinux genügt `:ro`. [Podman-Volume-Optionen](https://docs.podman.io/en/latest/markdown/podman-run.1.html#volume-v-source-volume-host-dir-container-dir-options)
 

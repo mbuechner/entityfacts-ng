@@ -10,7 +10,9 @@ import java.util.List;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.apache.catalina.Lifecycle;
 import org.apache.catalina.core.StandardHost;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.tomcat.TomcatContextCustomizer;
 import org.springframework.boot.webmvc.autoconfigure.WebMvcRegistrations;
 import org.springframework.context.annotation.Bean;
@@ -32,12 +34,28 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
 @Configuration(proxyBeanMethods = false)
 class PublicHttpConfiguration implements WebMvcConfigurer, WebMvcRegistrations {
     static final String ALLOWED_METHODS = "GET, HEAD, OPTIONS";
-    static final List<String> EXPOSED_HEADERS = List.of("ETag", "Accept-Ranges", "Content-Range");
+    static final List<String> EXPOSED_HEADERS = List.of("ETag", "Accept-Ranges", "Content-Range",
+            DumpVersion.VERSION_HEADER, DumpVersion.TIMESTAMP_HEADER);
+
+    /** @return the metadata shared by the version endpoint and all response headers */
+    @Bean
+    DumpVersion dumpVersion(@Value("${entityfacts-ng.dump-version}") String release) {
+        return DumpVersion.from(release);
+    }
 
     /** @return the Tomcat host customization that also handles failures before MVC dispatch */
     @Bean
-    TomcatContextCustomizer problemReports() {
-        return context -> ((StandardHost) context.getParent()).setErrorReportValveClass(ProblemReportValve.class.getName());
+    TomcatContextCustomizer problemReports(DumpVersion dump) {
+        return context -> {
+            var host = (StandardHost) context.getParent();
+            host.setErrorReportValveClass(ProblemReportValve.class.getName());
+            // Install after Boot's fallback error valve, once all context customizers have run.
+            host.addLifecycleListener(event -> {
+                if (Lifecycle.BEFORE_START_EVENT.equals(event.getType())) {
+                    host.getPipeline().addValve(new ProblemReportValve(dump));
+                }
+            });
+        };
     }
 
     /** Applies the controller read policy to the methods Spring supplies implicitly. */

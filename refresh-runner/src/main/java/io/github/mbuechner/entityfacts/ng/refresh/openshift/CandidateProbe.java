@@ -56,14 +56,15 @@ public final class CandidateProbe {
      * Checks the candidate against the final dump row, which wins if a GND ID occurs more than once.
      * @param base candidate service URI
      * @param dump gzip-compressed NDJSON used for the candidate's index
-     * @throws Exception if the sample cannot be read or the response bytes or validator differ
+     * @param version release ID expected in the service response
+     * @throws Exception if the sample cannot be read or the response differs from the release
      */
-    public static void verify(URI base, Path dump) throws Exception {
+    public static void verify(URI base, Path dump, String version) throws Exception {
         // Sparkey resolves duplicate keys to their last value. The final row always wins.
-        verify(base, lastRow(dump), Deadline.after(REQUEST_TIMEOUT));
+        verify(base, lastRow(dump), version, Deadline.after(REQUEST_TIMEOUT));
     }
 
-    static void verify(URI base, byte[] expected, Deadline deadline) throws Exception {
+    static void verify(URI base, byte[] expected, String version, Deadline deadline) throws Exception {
         var row = new ObjectMapper().readTree(expected);
         String uri = row.has("@id") ? row.required("@id").asString() : row.required("describedBy").required("@id").asString();
         String id = uri.substring(uri.lastIndexOf('/') + 1);
@@ -80,6 +81,9 @@ public final class CandidateProbe {
                     || !response.headers().firstValue("ETag").orElse("").equals(etag)
                     || !Arrays.equals(response.body(), expected)) {
                 throw new IOException("Candidate returned unexpected JSON-LD or ETag for " + id);
+            }
+            if (!response.headers().firstValue("EntityFacts-Dump-Version").orElse("").equals(version)) {
+                throw new IOException("Candidate did not report the expected dump version " + version);
             }
         }
         System.out.printf("candidate: GND %s returned HTTP 200 and application/ld+json, response bytes and ETag match the dump%n", id);

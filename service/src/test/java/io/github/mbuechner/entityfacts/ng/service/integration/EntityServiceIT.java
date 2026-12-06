@@ -18,7 +18,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.FileTime;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -53,6 +55,8 @@ class EntityServiceIT {
     private static final String JAVA = ProcessHandle.current().info().command().orElseThrow();
     private static final Pattern PORT = Pattern.compile("Tomcat started on port (\\d+)");
     private static final String HTTP_ETAG = "W/" + ETAG;
+    private static final String DUMP_VERSION = "20261206-010203-acde1234ef56";
+    private static final String DUMP_TIMESTAMP = "2026-12-06T01:02:03Z";
     @TempDir Path directory;
 
     @ParameterizedTest
@@ -62,14 +66,30 @@ class EntityServiceIT {
         writeFixture(snapshot, compression);
         Path log = directory.resolve("service.log");
         boolean gzipEnabled = compression.equals("SNAPPY");
-        var process = gzipEnabled ? start(snapshot, log)
-                : start(snapshot, log, "--server.compression.enabled=false");
+        Files.writeString(directory.resolve("sample.ndjson"), "{}\n");
+        var process = start(snapshot, log, "--server.compression.enabled=" + gzipEnabled,
+                "--entityfacts-ng.dump-version=" + DUMP_VERSION, "--entityfacts-ng.dumps=" + directory);
         try (var client = HttpClient.newHttpClient()) {
             var base = awaitStartup(process, log);
+            var version = client.send(request(base.resolve("/version"), "GET", "Origin", "https://catalog.example"), ofByteArray());
+            assertEquals(200, version.statusCode());
+            assertEquals("application/json", header(version, "Content-Type").split(";")[0]);
+            assertEquals("no-store", header(version, "Cache-Control"));
+            var metadata = new JSONParser(new String(version.body(), UTF_8)).parseObject();
+            assertEquals(DUMP_VERSION, metadata.get("version"));
+            assertEquals(DUMP_TIMESTAMP, metadata.get("timestamp"));
+            assertDumpHeaders(version);
+            assertPublicCors(version);
+            for (String path : List.of("/dumps/", "/dumps/sample.ndjson", "/context/v1/entityfacts.jsonld")) {
+                var response = client.send(request(base.resolve(path), "GET", "Origin", "https://catalog.example"), ofByteArray());
+                assertEquals(200, response.statusCode(), path);
+                assertDumpHeaders(response);
+            }
             assertCorsPreflight(client, base.resolve("/" + ID));
             for (String path : List.of("/health/live", "/health/ready")) {
                 var probe = client.send(request(base.resolve(path), "GET", "Origin", "https://monitor.example"), ofByteArray());
                 assertEquals(200, probe.statusCode(), path);
+                assertDumpHeaders(probe);
                 assertEquals(0, probe.body().length, path);
                 assertEquals("no-store", header(probe, "Cache-Control"));
                 assertPublicCors(probe);
@@ -86,6 +106,7 @@ class EntityServiceIT {
             URI entity = base.resolve("/" + ID);
             var identity = client.send(request(entity, "GET", "Origin", "https://catalog.example"), ofByteArray());
             assertEquals(200, identity.statusCode());
+            assertDumpHeaders(identity);
             assertArrayEquals(BODY.getBytes(UTF_8), identity.body());
             assertEquals(HTTP_ETAG, header(identity, "ETag"));
             assertEquals("application/ld+json", header(identity, "Content-Type").split(";")[0]);
@@ -106,12 +127,14 @@ class EntityServiceIT {
                 var hit = client.send(request(entity, "GET", "Accept-Encoding", "gzip",
                         "Origin", "https://library.example", "If-None-Match", condition), ofByteArray());
                 assertEquals(304, hit.statusCode(), condition);
+                assertDumpHeaders(hit);
                 assertEquals(HTTP_ETAG, header(hit, "ETag"));
                 assertEquals(0, hit.body().length);
                 assertCacheHeaders(hit);
             }
             var head = client.send(request(entity, "HEAD", "If-Match", "*", "Origin", "https://catalog.example"), ofByteArray());
             assertEquals(200, head.statusCode());
+            assertDumpHeaders(head);
             assertPublicCors(head);
             assertEquals(HTTP_ETAG, header(head, "ETag"));
             assertEquals(0, head.body().length);
@@ -127,6 +150,7 @@ class EntityServiceIT {
             }
             var headError = client.send(request(base.resolve("/0000"), "HEAD"), ofByteArray());
             assertEquals(404, headError.statusCode());
+            assertDumpHeaders(headError);
             assertEquals("application/problem+json", header(headError, "Content-Type"));
             assertEquals("en", header(headError, "Content-Language"));
             var getError = client.send(request(base.resolve("/0000"), "GET"), ofByteArray());
@@ -140,6 +164,7 @@ class EntityServiceIT {
             assertProblem(unknownMethod, 501, "Not Implemented");
             var connectorError = client.send(request(base.resolve("/%2F"), "GET", "Accept-Language", "de",
                     "Origin", "https://library.example"), ofByteArray());
+            assertDumpHeaders(connectorError);
             assertEquals("The HTTP request is invalid.", assertProblem(connectorError, 400, "Bad Request"));
 
             var concurrent = new ArrayList<CompletableFuture<HttpResponse<byte[]>>>();
@@ -210,9 +235,13 @@ class EntityServiceIT {
         Path snapshot = Files.createDirectory(directory.resolve("snapshot"));
         writeFixture(snapshot, "NONE");
         Path log = directory.resolve("service.log");
-        var process = start(snapshot, log);
+        var process = start(snapshot, log, "--entityfacts-ng.dump-version=");
         try (var client = HttpClient.newHttpClient()) {
             URI root = awaitStartup(process, log).resolve("/");
+            var unknownVersion = client.send(request(root.resolve("/version"), "GET"), ofByteArray());
+            assertEquals("No dump version was recorded for this snapshot.", assertProblem(unknownVersion, 503, "Service Unavailable"));
+            assertTrue(unknownVersion.headers().firstValue("EntityFacts-Dump-Version").isEmpty());
+            assertTrue(unknownVersion.headers().firstValue("EntityFacts-Dump-Timestamp").isEmpty());
             var missingId = client.send(request(root, "GET", "Origin", "https://catalog.example"), ofByteArray());
             assertTrue(assertProblem(missingId, 400, "Bad Request").contains("GND identifier (IDN) is missing"));
             var missingHead = client.send(request(root, "HEAD"), ofByteArray());
@@ -264,13 +293,19 @@ class EntityServiceIT {
             assertEquals(200, empty.statusCode());
             String emptyHtml = new String(empty.body(), UTF_8);
             assertTrue(emptyHtml.contains("No dumps are available."));
-            assertFalse(emptyHtml.contains("<ul>"));
+            assertFalse(emptyHtml.contains("<table>"));
 
             Files.createDirectory(dumps);
             String name = "Müller & Freunde {{name}} #1.ndjson.gz";
             String encoded = "M%C3%BCller%20%26%20Freunde%20%7B%7Bname%7D%7D%20%231.ndjson.gz";
             byte[] zipped = gzip("{\"@id\":\"1\"}\n".getBytes(UTF_8));
             Path file = Files.write(dumps.resolve(name), zipped);
+            var fileTime = FileTime.from(Instant.parse("2020-04-03T02:01:00Z"));
+            Files.setLastModifiedTime(file, fileTime);
+            String publishedName = "authorities-gnd_entityfacts_20261206-070809.ndjson.gz";
+            Path published = Files.write(dumps.resolve(publishedName), zipped);
+            Files.setLastModifiedTime(published, fileTime);
+            Path legacy = Files.write(dumps.resolve("entityfacts.ndjson.gz"), zipped);
             Files.writeString(dumps.resolve("ZZ.jsonld"), "{}");
             Files.writeString(dumps.resolve("a.ndjson"), "{}\n");
             Files.write(dumps.resolve("z.jsonld.gz"), zipped);
@@ -292,6 +327,12 @@ class EntityServiceIT {
             String html = new String(listing.body(), UTF_8);
             assertTrue(html.contains("Müller &amp; Freunde {{name}} #1.ndjson.gz"));
             assertFalse(html.contains("No dumps are available."));
+            assertTrue(html.contains("Timestamp (UTC)"));
+            assertTrue(html.contains("<time datetime=\"2020-04-03T02:01:00Z\">2020-04-03 02:01:00</time><small>File modified</small>"));
+            assertTrue(html.contains("<time datetime=\"2026-12-06T07:08:09Z\">2026-12-06 07:08:09</time></td>"));
+            assertTrue(html.contains("href=\"./" + publishedName + "\""));
+            assertTrue(html.contains("href=\"./entityfacts.ndjson.gz\"")); // A different file on this PVC.
+            assertTrue(html.contains("title=\"2 bytes\">2 B</td>"));
             for (String publicName : List.of("ZZ.jsonld", "a.ndjson", "z.jsonld.gz")) {
                 assertTrue(html.contains("href=\"./" + publicName + "\""));
             }
@@ -317,6 +358,13 @@ class EntityServiceIT {
             assertPublicCors(head);
             assertEquals(listing.body().length, Long.parseLong(header(head, "Content-Length")));
             assertEquals(0, head.body().length);
+
+            Files.delete(legacy);
+            Files.createLink(legacy, published);
+            String linked = new String(client.send(request(catalog, "GET"), ofByteArray()).body(), UTF_8);
+            assertFalse(linked.contains("href=\"./entityfacts.ndjson.gz\""));
+            assertTrue(linked.contains("href=\"./" + publishedName + "\""));
+            assertArrayEquals(zipped, client.send(request(catalog.resolve("entityfacts.ndjson.gz"), "GET"), ofByteArray()).body());
 
             assertCorsPreflight(client, url);
             var get = client.send(request(url, "GET", "Accept-Encoding", "gzip"), ofByteArray());
@@ -431,6 +479,11 @@ class EntityServiceIT {
         return response.headers().firstValue(name).orElseThrow(() -> new AssertionError("Missing header " + name));
     }
 
+    private static void assertDumpHeaders(HttpResponse<?> response) {
+        assertEquals(DUMP_VERSION, header(response, "EntityFacts-Dump-Version"));
+        assertEquals(DUMP_TIMESTAMP, header(response, "EntityFacts-Dump-Timestamp"));
+    }
+
     private static void assertValidationSkipsTheBody(HttpClient client, URI entity) throws Exception {
         // This fixture has a validator without a value. A body read would turn either cache hit into a 500.
         var head = client.send(request(entity, "HEAD"), ofByteArray());
@@ -492,7 +545,8 @@ class EntityServiceIT {
 
     private static void assertPublicCors(HttpResponse<?> response) {
         assertEquals("*", header(response, "Access-Control-Allow-Origin"));
-        assertTrue(tokens(response, "Access-Control-Expose-Headers").containsAll(List.of("etag", "accept-ranges", "content-range")));
+        assertTrue(tokens(response, "Access-Control-Expose-Headers").containsAll(List.of(
+                "etag", "accept-ranges", "content-range", "entityfacts-dump-version", "entityfacts-dump-timestamp")));
         assertTrue(response.headers().firstValue("Access-Control-Allow-Credentials").isEmpty());
     }
 

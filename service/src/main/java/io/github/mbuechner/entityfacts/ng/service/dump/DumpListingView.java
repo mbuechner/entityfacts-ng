@@ -19,7 +19,7 @@ import org.springframework.web.servlet.View;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 
-/** Renders the public dump names with an HTML-escaping Mustache template compiled at startup. */
+/** Renders the public dump directory with an HTML-escaping Mustache template compiled at startup. */
 @Component
 final class DumpListingView implements View {
     private final Template template;

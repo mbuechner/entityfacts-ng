@@ -33,7 +33,7 @@ flowchart TD
     rollout -->|alle neuen Replikate bereit| download["Dump veröffentlichen"]
 ```
 
-Ein Abruf wie `GET /118577166` liest den vorbereiteten JSON-LD-Datensatz lokal aus Sparkey. Unter `GET /dumps/` führt derselbe Dienst die veröffentlichten Dateien auf dem Dump-Volume auf. Unter `GET /context/v1/entityfacts.jsonld` liefert er den Kontext zur Auflösung der JSON-LD-Feldnamen. Nach dem erfolgreichen Rollout ersetzt der Runner den öffentlichen Vollabzug unter `/dumps/entityfacts.ndjson.gz`. Auch ein erneuter Indexaufbau für denselben Dump benötigt nur die fertige Datei.
+Ein Abruf wie `GET /118577166` liest den vorbereiteten JSON-LD-Datensatz lokal aus Sparkey. `GET /version` und die HTTP-Antwortheader geben die Release-ID und den UTC-Startzeitpunkt des verwendeten Exports an. Unter `GET /dumps/` führt der Dienst die veröffentlichten Dateien mit Zeitstempel und Größe auf. Unter `GET /context/v1/entityfacts.jsonld` liefert er den JSON-LD-Kontext. Nach dem erfolgreichen Rollout erhält der öffentliche Vollabzug einen Namen wie `authorities-gnd_entityfacts_20261204-145429.ndjson.gz`. Der bisherige Link `/dumps/entityfacts.ndjson.gz` führt zum aktuellen Dump. Auch ein erneuter Indexaufbau für denselben Dump benötigt nur die fertige Datei.
 
 ## Was wir gewinnen
 
