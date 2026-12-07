@@ -30,6 +30,9 @@ public final class SnapshotFixture {
         var type = CompressionType.valueOf(args[1]);
         try (var writer = Sparkey.createNew(Path.of(args[0], "records").toFile(), type,
                 type == CompressionType.SNAPPY ? 8192 : 0)) {
+            // A repeated source row stays in the dump even though the index resolves its ID once.
+            writer.put(ID, "{}");
+            writer.put("etag:" + ID, "\"old\"");
             writer.put(ID, BODY);
             writer.put("etag:" + ID, ETAG);
             writer.put(SECOND_ID, SECOND_BODY);

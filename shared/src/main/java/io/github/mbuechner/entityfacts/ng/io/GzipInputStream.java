@@ -111,7 +111,9 @@ public final class GzipInputStream extends InputStream {
                 if (inflater.needsDictionary()) throw new ZipException("Unexpected gzip dictionary");
                 if (!inflater.finished() && inflater.needsInput()) compressed.supply(inflater);
             } catch (DataFormatException e) {
-                throw new IOException("Invalid gzip deflate data", e);
+                var invalid = new ZipException("Invalid gzip deflate data");
+                invalid.initCause(e);
+                throw invalid;
             }
         }
         return -1;

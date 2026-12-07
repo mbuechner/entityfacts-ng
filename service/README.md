@@ -20,8 +20,8 @@ java -Xmx128m -jar service/target/entityfacts-ng-service.jar --entityfacts-ng.sn
 |---|---|
 | `GET /{gnd-id}` | Originalzeile aus dem Dump. `If-None-Match` mit passendem ETag ergibt `304`. |
 | `GET /` | `400 Bad Request` als RFC-9457-Problem mit einem Hinweis auf die fehlende IDN. |
-| `GET /version` | Datenversion und UTC-Zeitstempel des Index, aus dem diese Replik antwortet. |
-| `GET /dumps/` | Sortiertes Verzeichnis mit Dateinamen, Zeitstempel in UTC und Dateigröße. Bei manuell abgelegten Dateien ohne Zeitstempel im Namen zeigt es die Änderungszeit an. |
+| `GET /version` | Release-ID, UTC-Startzeit des Exports und Anzahl der Datensätze im Dump der antwortenden Replik. JSON als Standard, JSON-LD mit `Accept: application/ld+json`. |
+| `GET /dumps` oder `GET /dumps/` | JSON-LD-Katalog der Downloads mit Dateinamen, UTC-Zeitstempel, Dateigröße in Bytes und Datensatzanzahl je Dump. Ein explizites `Accept: text/html` liefert die HTML-Tabelle. |
 | `GET /context/v1/entityfacts.jsonld` | Mitgelieferter Entity-Facts-Kontext als `application/ld+json`. |
 | `GET /dumps/{name}` | Datei als Download. `HEAD` liefert die Größe, `Range: bytes=-8` die letzten acht Bytes mit `206`. |
 | `GET /health/live` | Spring Boot Actuator meldet, ob die Anwendung läuft. |
@@ -31,19 +31,22 @@ java -Xmx128m -jar service/target/entityfacts-ng-service.jar --entityfacts-ng.sn
 curl -i --compressed http://localhost:8080/118577166
 curl http://localhost:8080/version
 curl http://localhost:8080/dumps/
+curl -H 'Accept: text/html' http://localhost:8080/dumps/
 ```
 
 ## Welcher Dump antwortet?
 
 ```json
-{"version":"20261204-145429-e01ab74d041c","timestamp":"2026-12-04T14:54:29Z"}
+{"version":"20261204-145429-e01ab74d041c","timestamp":"2026-12-04T14:54:29Z","recordCount":5}
 ```
 
 Der Zeitstempel bezeichnet den Start des Exportlaufs. Der Zufallsanteil am Ende der Release-ID unterscheidet Läufe, die in derselben Sekunde starten. Eine OpenShift-Buildnummer zählt Image-Builds innerhalb einer BuildConfig. Bei einem Rollback liefert die Replik wieder die Release-ID und den Zeitstempel des aktivierten Dumps.
 
+`recordCount` zählt exportierte Datensätze. Kommt eine GND-ID zweimal im Dump vor, zählen beide Einträge. Während eines Rollouts kann der öffentlich verlinkte Dump noch zum vorherigen Release gehören. Die Anzahl unter `/dumps/` bezieht sich auf die jeweilige Datei, die unter `/version` auf den Dump des geladenen Index.
+
 Jede Antwort eines konfigurierten Dienstes trägt `EntityFacts-Dump-Version` und `EntityFacts-Dump-Timestamp`, auch bei `HEAD`, `304` und HTTP-Fehlern. Sie beschreiben den Index der antwortenden Replik. Der Zeitstempel einer einzelnen Download-Datei steht im Listing. So lassen sich beide auch während eines Rolling Updates zuordnen.
 
-OpenShift übergibt die Release-ID automatisch. Beim lokalen Start die zum Index gehörende ID als `ENTITYFACTS_NG_DUMP_VERSION` setzen. Fehlt diese Angabe, meldet `/version` HTTP 503 als Problem-JSON. Die übrigen Endpunkte arbeiten dann ohne die beiden Metadatenheader.
+OpenShift übergibt die Release-ID automatisch. Beim lokalen Start die zum Index gehörende ID als `ENTITYFACTS_NG_DUMP_VERSION` setzen. Fehlt diese Angabe, meldet `/version` HTTP 503. Das Problem-JSON enthält auch dann die bekannte Datensatzanzahl in `recordCount`. Die übrigen Endpunkte arbeiten in diesem Fall ohne die beiden Metadatenheader.
 
 ## Im Browser
 
@@ -59,7 +62,9 @@ Der ETag ist ein schwacher Validator für dieselben JSON-LD-Bytes mit und ohne H
 
 ## Downloads und Fehler
 
-Das Listing berücksichtigt sichtbare, reguläre Dateien mit `.jsonld` oder `.ndjson`, jeweils auch mit `.gz`. Unterverzeichnisse, versteckte Dateien und Symlinks bleiben privat. Ein gestarteter Download liest bis zum Ende aus derselben geöffneten Datei. Der nächste Abruf sieht einen inzwischen atomar veröffentlichten Dump. [Mustache-Vorlage](src/main/resources/templates/dumps.mustache)
+Der JSON-LD-Katalog verwendet DCAT 3. Jeder Eintrag in `datasets` beschreibt einen Datenbestand mit seiner `distribution`. Deren `downloadURL` lässt sich relativ zur angefragten Katalog-URL auflösen. Bei veröffentlichten Dumps stammt der Zeitstempel aus dem Dateinamen, bei manuell abgelegten Dateien ohne diesen Zeitstempel aus der Änderungszeit. Die Datensatzanzahl ist als `hydra:totalItems` modelliert. [DCAT 3](https://www.w3.org/TR/vocab-dcat-3/) · [Hydra Core Vocabulary](https://www.hydra-cg.com/spec/latest/core/)
+
+Das Listing berücksichtigt sichtbare, reguläre Dateien mit `.jsonld` oder `.ndjson`, jeweils auch mit `.gz`. Unterverzeichnisse, versteckte Dateien und Symlinks bleiben privat. Für den von der Replik bedienten Release-Dump kommt die Anzahl direkt aus dem Sparkey-Header. Andere Dateien zählt der Dienst beim ersten Abruf und speichert das Ergebnis für weitere Anfragen im Arbeitsspeicher. Ist eine Datei beschädigt, fehlt `recordCount` in ihrem Katalogeintrag und die Tabelle zeigt „Unknown“. Ein gestarteter Download liest bis zum Ende aus derselben geöffneten Datei. [Mustache-Vorlage](src/main/resources/templates/dumps.mustache)
 
 Fehler kommen als `application/problem+json` mit `Content-Language: en` und `Cache-Control: no-store`. Unbekannte ID → `404`, unzulässige Methode → `405`, ungültiger Bytebereich → `416`, ausgefallene Readiness → `503`. `HEAD` transportiert nur Status und Header. [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457.html)
 
@@ -75,3 +80,18 @@ Fehler kommen als `application/problem+json` mit `Content-Language: en` und `Cac
 | `ENTITYFACTS_NG_MAX_AGE_SECONDS` / `--entityfacts-ng.max-age-seconds` | `300` Sekunden für erfolgreiche Datensatzantworten |
 
 Tomcat verhandelt HTTP-gzip unabhängig von der Snappy-Kompression im Index. `--server.compression.enabled=false` schaltet es ab. [Spring-Konfiguration](src/main/resources/application.properties) · [Container starten](../deploy/container/README.md)
+
+## Zugriffe in Grafana auswerten
+
+Der Dienst schreibt pro abgeschlossenem HTTP-Zugriff eine JSON-Zeile im Elastic Common Schema (ECS) auf die Standardausgabe. Ein Log-Collector kann die Containerlogs an Loki weiterleiten. Zugriffsereignisse tragen `event.dataset=entityfacts.access`. Sie enthalten Zeitstempel, Client-IP, User-Agent, HTTP-Methode, URL-Pfad, Statuscode, übertragene Antwortbytes und Dauer in Nanosekunden. Queryparameter, Pfadparameter wie `jsessionid`, Cookies und Authorization-Header sind vom Zugriffslog ausgenommen. [Strukturiertes Logging in Spring Boot](https://docs.spring.io/spring-boot/reference/features/logging.html#features.logging.structured)
+
+Bei direkten Verbindungen enthält `client.ip` die Adresse der Gegenstelle. Hinter einem Reverse Proxy kann Tomcat die weitergereichte Client-IP übernehmen. Dafür muss der Proxy die Forwarding-Header kontrollieren und in Tomcats Vertrauensbereich liegen. [Proxy-Konfiguration für Spring Boot und Tomcat](https://docs.spring.io/spring-boot/how-to/webserver.html#howto.webserver.use-behind-a-proxy-server)
+
+Diese LogQL-Abfrage gruppiert die Zahl der Zugriffe in fünf Minuten nach HTTP-Status. Das Stream-Label `container="service"` setzt voraus, dass der Collector den Kubernetes-Containernamen unter `container` an Loki sendet. Für die Suche nach einzelnen Abrufen lassen sich ebenso `url.path` und `client.ip` auslesen. [LogQL-Parser](https://grafana.com/docs/loki/latest/query/log_queries/#parser-expression)
+
+```logql
+sum by (status) (
+  count_over_time({container="service"} | json dataset="event.dataset", status="http.response.status_code"
+    | dataset="entityfacts.access" [5m])
+)
+```

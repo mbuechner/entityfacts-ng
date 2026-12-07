@@ -25,6 +25,8 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
@@ -78,12 +80,32 @@ class EntityServiceIT {
             var metadata = new JSONParser(new String(version.body(), UTF_8)).parseObject();
             assertEquals(DUMP_VERSION, metadata.get("version"));
             assertEquals(DUMP_TIMESTAMP, metadata.get("timestamp"));
+            assertEquals(3L, ((Number) metadata.get("recordCount")).longValue());
+            assertTrue(tokens(version, "Vary").contains("accept"));
+            var linkedVersion = client.send(request(base.resolve("/version"), "GET", "Accept", "application/ld+json"),
+                    ofByteArray());
+            assertEquals("application/ld+json", header(linkedVersion, "Content-Type"));
+            var linked = new JSONParser(new String(linkedVersion.body(), UTF_8)).parseObject();
+            metadata.forEach((key, value) -> assertEquals(value, linked.get(key)));
+            assertEquals(List.of("dcat:Dataset", "hydra:Collection"), linked.get("@type"));
             assertDumpHeaders(version);
             assertPublicCors(version);
-            for (String path : List.of("/dumps/", "/dumps/sample.ndjson", "/context/v1/entityfacts.jsonld")) {
-                var response = client.send(request(base.resolve(path), "GET", "Origin", "https://catalog.example"), ofByteArray());
+            for (String path : List.of("/version", "/dumps/", "/dumps/sample.ndjson", "/context/v1/entityfacts.jsonld")) {
+                var resource = base.resolve(path);
+                var response = client.send(request(resource, "GET", "If-Match", "*", "If-None-Match", "\"other\"",
+                        "Origin", "https://catalog.example"), ofByteArray());
                 assertEquals(200, response.statusCode(), path);
                 assertDumpHeaders(response);
+                for (String method : List.of("GET", "HEAD")) {
+                    var hit = client.send(request(resource, method, "If-None-Match", "*", "Range", "bytes=9999-"),
+                            ofByteArray());
+                    assertEquals(304, hit.statusCode(), path);
+                    assertEquals(0, hit.body().length);
+                    assertTrue(hit.headers().firstValue("Content-Range").isEmpty());
+                    assertDumpHeaders(hit);
+                }
+                assertProblem(client.send(request(resource, "GET", "If-Match", "\"other\"", "If-None-Match", "*"),
+                        ofByteArray()), 412, "Precondition Failed");
             }
             assertCorsPreflight(client, base.resolve("/" + ID));
             for (String path : List.of("/health/live", "/health/ready")) {
@@ -162,8 +184,11 @@ class EntityServiceIT {
             assertTrue(header(post, "Allow").contains("GET"));
             var unknownMethod = client.send(request(entity, "UNKNOWN"), ofByteArray());
             assertProblem(unknownMethod, 501, "Not Implemented");
-            var connectorError = client.send(request(base.resolve("/%2F"), "GET", "Accept-Language", "de",
-                    "Origin", "https://library.example"), ofByteArray());
+            String agent = "CatalogClient/1.0 (\"test\")";
+            var connectorError = client.send(request(base.resolve("/%2F?key=private-query-value"), "GET",
+                    "Accept-Language", "de", "Origin", "https://library.example", "User-Agent", agent,
+                    "Authorization", "Bearer private-auth-value", "Cookie", "session=private-cookie-value",
+                    "X-Forwarded-For", "192.0.2.1"), ofByteArray());
             assertDumpHeaders(connectorError);
             assertEquals("The HTTP request is invalid.", assertProblem(connectorError, 400, "Bad Request"));
 
@@ -179,6 +204,7 @@ class EntityServiceIT {
                 assertEquals(i % 4 < 2 ? BODY : SECOND_BODY,
                         new String(gzipEnabled && i % 2 == 0 ? decompress(response.body()) : response.body(), UTF_8));
             }
+            assertAccessLog(readLog(log), agent, "127.0.0.1", "/%2F", connectorError);
         } finally {
             stop(process);
         }
@@ -235,11 +261,14 @@ class EntityServiceIT {
         Path snapshot = Files.createDirectory(directory.resolve("snapshot"));
         writeFixture(snapshot, "NONE");
         Path log = directory.resolve("service.log");
-        var process = start(snapshot, log, "--entityfacts-ng.dump-version=");
+        var process = start(snapshot, log, "--entityfacts-ng.dump-version=", "--server.forward-headers-strategy=native",
+                "--server.tomcat.remoteip.internal-proxies=127.0.0.1/32");
         try (var client = HttpClient.newHttpClient()) {
             URI root = awaitStartup(process, log).resolve("/");
             var unknownVersion = client.send(request(root.resolve("/version"), "GET"), ofByteArray());
             assertEquals("No dump version was recorded for this snapshot.", assertProblem(unknownVersion, 503, "Service Unavailable"));
+            var problem = new JSONParser(new String(unknownVersion.body(), UTF_8)).parseObject();
+            assertEquals(3L, ((Number) problem.get("recordCount")).longValue());
             assertTrue(unknownVersion.headers().firstValue("EntityFacts-Dump-Version").isEmpty());
             assertTrue(unknownVersion.headers().firstValue("EntityFacts-Dump-Timestamp").isEmpty());
             var missingId = client.send(request(root, "GET", "Origin", "https://catalog.example"), ofByteArray());
@@ -253,7 +282,10 @@ class EntityServiceIT {
             assertCorsPreflight(client, root);
 
             URI context = root.resolve("/context/v1/entityfacts.jsonld");
-            var contextGet = client.send(request(context, "GET", "Origin", "https://catalog.example"), ofByteArray());
+            String agent = "CatalogClient/2.0";
+            URI sessionUrl = root.resolve("/context;jsessionid=private-path-session/v1/entityfacts.jsonld");
+            var contextGet = client.send(request(sessionUrl, "GET", "Origin", "https://catalog.example",
+                    "User-Agent", agent, "X-Forwarded-For", "192.0.2.2"), ofByteArray());
             assertEquals(200, contextGet.statusCode());
             assertEquals("application/ld+json", header(contextGet, "Content-Type"));
             assertPublicCors(contextGet);
@@ -272,6 +304,7 @@ class EntityServiceIT {
             for (URI readOnly : List.of(root, context)) {
                 assertProblem(client.send(request(readOnly, "POST"), ofByteArray()), 405, "Method Not Allowed");
             }
+            assertAccessLog(readLog(log), agent, "192.0.2.2", context.getRawPath(), contextGet);
         } finally {
             stop(process);
         }
@@ -289,7 +322,10 @@ class EntityServiceIT {
             URI catalog = root.resolve("/dumps/");
             assertProblem(client.send(request(catalog, "POST"), ofByteArray()), 405, "Method Not Allowed");
             assertCorsPreflight(client, catalog);
-            var empty = client.send(request(catalog, "GET"), ofByteArray());
+            var emptyCatalog = client.send(request(catalog, "GET"), ofByteArray());
+            assertEquals("application/ld+json", header(emptyCatalog, "Content-Type"));
+            assertEquals(List.of(), new JSONParser(new String(emptyCatalog.body(), UTF_8)).parseObject().get("datasets"));
+            var empty = client.send(request(catalog, "GET", "Accept", "text/html"), ofByteArray());
             assertEquals(200, empty.statusCode());
             String emptyHtml = new String(empty.body(), UTF_8);
             assertTrue(emptyHtml.contains("No dumps are available."));
@@ -307,6 +343,11 @@ class EntityServiceIT {
             Files.setLastModifiedTime(published, fileTime);
             Path legacy = Files.write(dumps.resolve("entityfacts.ndjson.gz"), zipped);
             Files.writeString(dumps.resolve("ZZ.jsonld"), "{}");
+            Files.writeString(dumps.resolve("two.jsonld"), "[\n{\"@id\": \"#a\"},\n{\"@id\": \"#a\"}\n]");
+            try (var damaged = Files.newOutputStream(dumps.resolve("damaged.ndjson.gz"))) {
+                damaged.write(zipped);
+                damaged.write(0x1f); // A second gzip member starts, but its header is incomplete.
+            }
             Files.writeString(dumps.resolve("a.ndjson"), "{}\n");
             Files.write(dumps.resolve("z.jsonld.gz"), zipped);
             for (String other : List.of("pending.json", ".private.ndjson", ".publish.tmp", "private.pica.gz")) {
@@ -319,7 +360,48 @@ class EntityServiceIT {
             } catch (UnsupportedOperationException | IOException denied) {
                 symlinkCreated = false;
             }
-            var listing = client.send(request(catalog, "GET", "Origin", "https://catalog.example"), ofByteArray());
+            for (String accept : List.of("*/*", "application/ld+json", "text/html;q=0, */*",
+                    "text/html;charset=iso-8859-1, */*;q=0.1",
+                    "text/html;q=0.1, application/ld+json;q=0.8")) {
+                var response = client.send(request(catalog, "GET", "Accept", accept), ofByteArray());
+                assertEquals(200, response.statusCode(), accept);
+                assertEquals("application/ld+json", header(response, "Content-Type"), accept);
+                assertTrue(tokens(response, "Vary").contains("accept"));
+            }
+            var unacceptable = client.send(request(catalog, "GET", "Accept", "text/*", "If-None-Match", "*"), ofByteArray());
+            assertTrue(tokens(unacceptable, "Vary").contains("accept"));
+            assertProblem(unacceptable, 406, "Not Acceptable");
+            assertProblem(client.send(request(catalog, "GET", "Accept", "application/ld+json;q=0, */*"),
+                    ofByteArray()), 406, "Not Acceptable");
+            for (URI listingUrl : List.of(catalog, root.resolve("/dumps"))) {
+                var response = client.send(request(listingUrl, "GET"), ofByteArray());
+                var document = new JSONParser(new String(response.body(), UTF_8)).parseObject();
+                assertEquals("dcat:Catalog", document.get("@type"));
+                assertEquals(catalog, listingUrl.resolve((String) document.get("@id")));
+                var context = (Map<?, ?>) document.get("@context");
+                assertEquals("dcat:dataset", ((Map<?, ?>) context.get("datasets")).get("@id"));
+                assertEquals("hydra:totalItems", ((Map<?, ?>) context.get("recordCount")).get("@id"));
+                var datasets = (List<?>) document.get("datasets");
+                assertEquals(8, datasets.size());
+                for (Object entry : datasets) {
+                    var dataset = (Map<?, ?>) entry;
+                    assertEquals(List.of("dcat:Dataset", "hydra:Collection"), dataset.get("@type"));
+                    var distribution = (Map<?, ?>) dataset.get("distribution");
+                    assertEquals("dcat:Distribution", distribution.get("@type"));
+                    String fileName = (String) distribution.get("name");
+                    assertEquals(Files.size(dumps.resolve(fileName)), ((Number) distribution.get("byteSize")).longValue());
+                    assertEquals("/dumps/" + fileName, listingUrl.resolve((String) distribution.get("downloadURL")).getPath());
+                    if (fileName.equals("damaged.ndjson.gz")) assertFalse(dataset.containsKey("recordCount"));
+                    else assertEquals(fileName.equals("two.jsonld") ? 2 : 1, ((Number) dataset.get("recordCount")).intValue());
+                    if (fileName.equals(publishedName)) assertEquals("2026-12-06T07:08:09Z", distribution.get("created"));
+                    if (fileName.equals(name)) assertEquals("2020-04-03T02:01:00Z", distribution.get("modified"));
+                }
+                var head = client.send(request(listingUrl, "HEAD"), ofByteArray());
+                assertEquals(response.body().length, Long.parseLong(header(head, "Content-Length")));
+                assertEquals(0, head.body().length);
+            }
+            var listing = client.send(request(catalog, "GET", "Origin", "https://catalog.example",
+                    "Accept", "text/html, application/xhtml+xml, */*;q=0.8"), ofByteArray());
             assertEquals(200, listing.statusCode());
             assertPublicCors(listing);
             assertEquals("no-store", header(listing, "Cache-Control"));
@@ -328,6 +410,9 @@ class EntityServiceIT {
             assertTrue(html.contains("Müller &amp; Freunde {{name}} #1.ndjson.gz"));
             assertFalse(html.contains("No dumps are available."));
             assertTrue(html.contains("Timestamp (UTC)"));
+            assertTrue(html.contains("Records</th>"));
+            assertTrue(html.contains("<td>2</td>"));
+            assertTrue(html.contains("<td>Unknown</td>"));
             assertTrue(html.contains("<time datetime=\"2020-04-03T02:01:00Z\">2020-04-03 02:01:00</time><small>File modified</small>"));
             assertTrue(html.contains("<time datetime=\"2026-12-06T07:08:09Z\">2026-12-06 07:08:09</time></td>"));
             assertTrue(html.contains("href=\"./" + publishedName + "\""));
@@ -340,7 +425,7 @@ class EntityServiceIT {
             for (String hidden : List.of("pending", ".private", ".publish", ".pica", "archive", "link.ndjson")) {
                 assertFalse(html.contains(hidden));
             }
-            var alias = client.send(request(root.resolve("/dumps"), "GET"), ofByteArray());
+            var alias = client.send(request(root.resolve("/dumps"), "GET", "Accept", "text/html"), ofByteArray());
             assertEquals(200, alias.statusCode());
             URI url = root.resolve("/dumps/" + encoded);
             for (var page : List.of(listing, alias)) {
@@ -353,7 +438,8 @@ class EntityServiceIT {
                 URI publicPage = publicBase.resolve(page.uri().getRawPath().substring(1));
                 assertEquals(publicBase.resolve("dumps/" + encoded), publicPage.resolve(link.group(1)));
             }
-            var head = client.send(request(catalog, "HEAD", "Origin", "https://catalog.example"), ofByteArray());
+            var head = client.send(request(catalog, "HEAD", "Origin", "https://catalog.example",
+                    "Accept", "text/html"), ofByteArray());
             assertEquals(200, head.statusCode());
             assertPublicCors(head);
             assertEquals(listing.body().length, Long.parseLong(header(head, "Content-Length")));
@@ -361,7 +447,7 @@ class EntityServiceIT {
 
             Files.delete(legacy);
             Files.createLink(legacy, published);
-            String linked = new String(client.send(request(catalog, "GET"), ofByteArray()).body(), UTF_8);
+            String linked = new String(client.send(request(catalog, "GET", "Accept", "text/html"), ofByteArray()).body(), UTF_8);
             assertFalse(linked.contains("href=\"./entityfacts.ndjson.gz\""));
             assertTrue(linked.contains("href=\"./" + publishedName + "\""));
             assertArrayEquals(zipped, client.send(request(catalog.resolve("entityfacts.ndjson.gz"), "GET"), ofByteArray()).body());
@@ -397,6 +483,12 @@ class EntityServiceIT {
             assertEquals("application/x-ndjson", header(client.send(request(root.resolve("/dumps/a.ndjson"), "GET"),
                     ofByteArray()), "Content-Type"));
             assertDownloadRanges(client, url, zipped);
+            Files.createFile(dumps.resolve("empty.ndjson"));
+            var emptySuffix = client.send(request(catalog.resolve("empty.ndjson"), "GET", "Range", "bytes=-1"), ofByteArray());
+            assertEquals(200, emptySuffix.statusCode());
+            assertEquals("0", header(emptySuffix, "Content-Length"));
+            assertEquals(0, emptySuffix.body().length);
+            assertTrue(emptySuffix.headers().firstValue("Content-Range").isEmpty());
             for (String hidden : List.of("pending.json", ".private.ndjson", "archive/archive.ndjson", "missing.jsonld",
                     "%2e%2e/private.ndjson")) {
                 assertProblem(client.send(request(root.resolve("/dumps/" + hidden), "GET"), ofByteArray()), 404, "Not Found");
@@ -404,15 +496,21 @@ class EntityServiceIT {
             if (symlinkCreated) {
                 assertProblem(client.send(request(root.resolve("/dumps/link.ndjson"), "GET"), ofByteArray()), 404, "Not Found");
             }
-            byte[] update = gzip("{\"@id\":\"2\"}\n".getBytes(UTF_8));
+            byte[] update = gzip("{\"@id\":\"2\"}\n{\"@id\":\"2\"}\n".getBytes(UTF_8));
             Files.move(Files.write(dumps.resolve(".publish.tmp"), update), file,
                     StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
             assertArrayEquals(update, client.send(request(url, "GET"), ofByteArray()).body());
+            var refreshed = client.send(request(catalog, "GET"), ofByteArray());
+            var refreshedCatalog = new JSONParser(new String(refreshed.body(), UTF_8)).parseObject();
+            var replaced = ((List<?>) refreshedCatalog.get("datasets")).stream().map(entry -> (Map<?, ?>) entry)
+                    .filter(dataset -> name.equals(((Map<?, ?>) dataset.get("distribution")).get("name")))
+                    .findFirst().orElseThrow();
+            assertEquals(2, ((Number) replaced.get("recordCount")).intValue());
             assertDownloadSurvivesPublication(client, root.resolve("/dumps/live.ndjson"), dumps);
             Path archived = directory.resolve("previous volume");
             Files.move(dumps, archived);
             Files.writeString(dumps, "not a directory");
-            assertProblem(client.send(request(catalog, "GET"), ofByteArray()), 503, "Service Unavailable");
+            assertProblem(client.send(request(catalog, "GET", "If-None-Match", "*"), ofByteArray()), 503, "Service Unavailable");
         } finally {
             stop(process);
         }
@@ -473,6 +571,30 @@ class EntityServiceIT {
             gzip.write(bytes);
         }
         return output.toByteArray();
+    }
+
+    private static void assertAccessLog(String output, String agent, String clientIp, String expectedPath,
+                                        HttpResponse<byte[]> response) throws Exception {
+        var entries = output.lines().filter(line -> line.contains("CatalogClient")).toList();
+        assertEquals(1, entries.size(), "Expected one access event per request");
+        var access = new JSONParser(entries.getFirst()).parseObject();
+        assertNotNull(access.get("@timestamp"));
+        var event = (Map<?, ?>) access.get("event");
+        assertEquals("entityfacts.access", event.get("dataset"));
+        assertTrue(((Number) event.get("duration")).longValue() >= 0);
+        assertEquals(Map.of("ip", clientIp), access.get("client"));
+        assertEquals(Map.of("path", expectedPath), access.get("url"));
+        assertEquals(Map.of("original", agent), access.get("user_agent"));
+        var http = (Map<?, ?>) access.get("http");
+        assertEquals(Map.of("method", "GET"), http.get("request"));
+        var loggedResponse = (Map<?, ?>) http.get("response");
+        assertEquals(response.statusCode(), ((Number) loggedResponse.get("status_code")).intValue());
+        var body = (Map<?, ?>) loggedResponse.get("body");
+        assertEquals(response.body().length, ((Number) body.get("bytes")).longValue());
+        assertFalse(output.contains("private-query-value"));
+        assertFalse(output.contains("private-auth-value"));
+        assertFalse(output.contains("private-cookie-value"));
+        assertFalse(entries.getFirst().contains("private-path-session"));
     }
 
     private static String header(HttpResponse<?> response, String name) {

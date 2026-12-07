@@ -350,11 +350,16 @@ class HelmUpgradeIT {
                         .filter("app.kubernetes.io/name: entityfacts"::equals).count());
                 assertTrue(upgraded.contains("secretName: \"legacy-download\""));
                 assertTrue(upgraded.contains("volumeName: ef-smoke-dumps-data"));
-                assertTrue(upgraded.contains("storageClassName: legacy"));
+                String cache = workload(upgraded, "PersistentVolumeClaim", "name: ef-smoke-cache");
+                assertTrue(cache.contains("storageClassName: legacy"), cache);
+                assertTrue(cache.contains("volumeName: ef-smoke-cache-data"), cache);
                 assertStorageRequest(upgraded, "ef-smoke-cache", "20Gi");
                 assertStorageRequest(upgraded, "ef-smoke-dumps", "80Gi");
                 assertMounts(upgraded, "ef-smoke-dumps");
             }
+            String changedClass = render(true, false, "refresh.storage.dumps.accessMode=ReadWriteOnce",
+                    "refresh.storage.cache.storageClassName=other");
+            assertTrue(changedClass.contains("cache PVC cannot change storage class"), changedClass);
             String expanded = render(true, true, "refresh.storage.dumps.accessMode=ReadWriteOnce",
                     "refresh.storage.cache.size=24576Mi", "refresh.storage.dumps.size=100Gi");
             assertStorageRequest(expanded, "ef-smoke-cache", "24576Mi");

@@ -6,6 +6,7 @@
 !LICENSE
 !NOTICE
 !pom.xml
+!shared/src/main/**
 !dump-tool/pom.xml
 !dump-tool/src/main/**
 !service/pom.xml

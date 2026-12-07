@@ -48,6 +48,7 @@ class PublicHttpConfiguration implements WebMvcConfigurer, WebMvcRegistrations {
     TomcatContextCustomizer problemReports(DumpVersion dump) {
         return context -> {
             var host = (StandardHost) context.getParent();
+            host.getPipeline().addValve(new HttpAccessLogValve());
             host.setErrorReportValveClass(ProblemReportValve.class.getName());
             // Install after Boot's fallback error valve, once all context customizers have run.
             host.addLifecycleListener(event -> {

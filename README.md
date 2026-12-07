@@ -5,7 +5,7 @@ Project development assisted by OpenAI Codex (GPT-6).
 -->
 # entityfacts-ng
 
-**Entity Facts Next Generation** erzeugt aus GND-Daten einen JSON-LD-Dump und einen Index für den Abruf per GND-ID. Beide enthalten dieselben UTF-8-Datensätze. `GET /118577166` liest einen davon aus dem Index. `GET /version` nennt den Datenstand, `GET /dumps/` zeigt die Downloads mit Zeitstempel und Größe. Ohne IDN liefert `GET /` einen HTTP-400-Fehler.
+**Entity Facts Next Generation** erzeugt aus GND-Daten einen JSON-LD-Dump und einen Index für den Abruf per GND-ID. Beide enthalten dieselben UTF-8-Datensätze. `GET /118577166` liest einen davon aus dem Index. `GET /version` nennt den Datenstand und die Anzahl der Datensätze im zugehörigen Dump. `GET /dumps/` liefert einen JSON-LD-Katalog mit Downloadlinks, Datensatzanzahl, Zeitstempel und Dateigröße. Mit `Accept: text/html` lässt sich der Katalog als Tabelle abrufen. Ohne IDN liefert `GET /` einen HTTP-400-Fehler.
 
 ## In fünf Datensätzen ausprobieren
 
@@ -63,8 +63,8 @@ Das Chart legt den Git-Commit fest. OpenShift baut den Runner beim ersten Einsat
 
 ## Software und Chart veröffentlichen
 
-1. **Version festlegen.** In `deploy/helm/entityfacts-ng/Chart.yaml` bestimmt `version` die Release-Nummer. `appVersion` bezeichnet die enthaltene Softwareversion. Zum Beispiel gehört `version: 0.4.11` zum Git-Tag `v0.4.11` und enthält die Softwareversion `6.1.0`.
-2. **Einen Tag pushen.** Den Commit mit Software und Chart als `vX.Y.Z` taggen und pushen, etwa mit `git tag v0.4.11` und `git push origin v0.4.11`. Unter **Actions → Verify software release** laufen Maven, die Prüfung des täglichen Refreshs und der Starttest für das Runner-Image. Bei Erfolg startet **Publish Helm chart** auf `main`, verankert den geprüften Commit im Chart und veröffentlicht es auf GitHub Pages.
+1. **Version festlegen.** In `deploy/helm/entityfacts-ng/Chart.yaml` bestimmt `version` die Release-Nummer. `appVersion` bezeichnet die enthaltene Softwareversion. Zum Beispiel gehört `version: 0.4.12` zum Git-Tag `v0.4.12` und enthält die Softwareversion `6.2.0`.
+2. **Einen Tag pushen.** Den Commit mit Software und Chart als `vX.Y.Z` taggen und pushen, etwa mit `git tag v0.4.12` und `git push origin v0.4.12`. Unter **Actions → Verify software release** laufen Maven, die Prüfung des täglichen Refreshs und der Starttest für das Runner-Image. Bei Erfolg startet **Publish Helm chart** auf `main`, verankert den geprüften Commit im Chart und veröffentlicht es auf GitHub Pages.
 3. **In OpenShift aktualisieren.** Beim Helm-Release **Upgrade** wählen. OpenShift baut aus dem im Chart angegebenen Commit. Nach erfolgreichem Build und Starttest verwendet der nächste Job den neuen Runner. Für den sofortigen Lauf am CronJob **Actions → Start Job** wählen.
 
 ## Helm-Release manuell starten
@@ -72,7 +72,7 @@ Das Chart legt den Git-Commit fest. OpenShift baut den Runner beim ersten Einsat
 Unter **Actions → Publish Helm chart → Run workflow** den Branch `main` wählen und bei `chart_tag` den vorhandenen Release-Tag eintragen. Der Workflow sucht den erfolgreichen Software-Build für genau diesen Tag und Commit. Damit lässt sich nach einem Packaging- oder Pages-Fehler gezielt die Veröffentlichung wiederholen. Existiert das Archiv bereits auf `gh-pages`, vergleicht der Workflow den Inhalt. Für das historische `v0.4.0` lässt sich ausschließlich das identische, bereits veröffentlichte Archiv erneut ausliefern.
 
 ```sh
-gh workflow run publish-chart.yml --ref main -f chart_tag=v0.4.11
+gh workflow run publish-chart.yml --ref main -f chart_tag=v0.4.12
 ```
 
 Der Projektcode steht unter der Apache-Lizenz 2.0. Hinweise zu den Mapping-Urhebern und Beispieldaten finden sich im Projektvermerk. [Lizenz](LICENSE) · [Urheber und Datenquellen](NOTICE)

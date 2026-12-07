@@ -19,6 +19,24 @@ import static org.junit.jupiter.api.Assertions.*;
  */
 class RecordTransformerTest {
     @Test
+    void emitsOnlyCompleteCoordinatePairsThatIdentifyOnePoint() {
+        String header = "002@ $0Tg1\n003@ $0040562549\n";
+        String locations = """
+                037H $Adgx$dE007.1$eE007.1$fN049.2$gN048.1
+                037H $Adgx$dE007.2$eE007.2$fN049.3
+                037H $Adgx$dE007.3$eE007.3
+                037H $Adgx$dE007.4$eE007.4$fN049.4$gN049.4
+                """;
+        var record = new RecordDecoder().decode((header + locations).replace('$', '\u001f').replace('\n', '\u001e'));
+        try (var transformer = new RecordTransformer("de", true)) {
+            var points = JSON.readTree(transformer.transform(record, receiver -> {})).required("location");
+            assertEquals(JSON.readTree("""
+                    [{"type":"Feature","geometry":{"type":"Point","coordinates":["7.4","49.4"]}}]
+                    """), points);
+        }
+    }
+
+    @Test
     void keepsEachDecimalPointForSpiesenElversberg() throws Exception {
         String header = "002@ $0Tg1\n003@ $0040562549\n";
         String sexagesimal = "037H $Aagx$dE 007 07 59$eE 007 07 59$fN 049 19 00$gN 049 19 00\n";

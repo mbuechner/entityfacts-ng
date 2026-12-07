@@ -13,13 +13,24 @@ metadata:
   labels:
     {{- include "entityfacts-ng.labels" . | nindent 4 }}
 spec:
+  {{- if $existingCache }}
+    {{- $spec := deepCopy $existingCache.spec }}
+    {{- if and $cache.storageClassName (ne $cache.storageClassName $spec.storageClassName) }}
+      {{- fail "A bound cache PVC cannot change storage class." }}
+    {{- end }}
+    {{- with $cache.size }}
+      {{- $_ := set $spec.resources.requests "storage" . }}
+    {{- end }}
+    {{- toYaml $spec | nindent 2 }}
+  {{- else }}
   accessModes: [ReadWriteOnce]
   {{- with $cache.storageClassName }}
   storageClassName: {{ . | quote }}
   {{- end }}
   resources:
     requests:
-      storage: {{ coalesce $cache.size (dig "spec" "resources" "requests" "storage" "" $existingCache) $cache.initialSize | quote }}
+      storage: {{ coalesce $cache.size $cache.initialSize | quote }}
+  {{- end }}
 
 {{- $dumps := .Values.refresh.storage.dumps }}
 {{- $mode := default "ReadWriteMany" $dumps.accessMode }}

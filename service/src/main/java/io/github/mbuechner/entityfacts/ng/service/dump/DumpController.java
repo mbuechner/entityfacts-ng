@@ -24,23 +24,32 @@ import java.time.format.DateTimeParseException;
 import java.time.format.ResolverStyle;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
+import io.github.mbuechner.entityfacts.ng.service.http.DumpMetadata;
+import io.github.mbuechner.entityfacts.ng.service.http.MetadataMediaTypes;
+import io.github.mbuechner.entityfacts.ng.service.http.ReadPreconditions;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.CacheControl;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpRange;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.util.StreamUtils;
 import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.server.ResponseStatusException;
-import org.springframework.web.servlet.ModelAndView;
 import org.springframework.web.util.UriUtils;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
@@ -60,10 +69,12 @@ final class DumpController {
 
     private final Path directory;
     private final DumpListingView listingView;
+    private final DumpRecordCounts counts;
 
-    DumpController(@Value("${entityfacts-ng.dumps}") Path directory, DumpListingView listingView) {
+    DumpController(@Value("${entityfacts-ng.dumps}") Path directory, DumpListingView listingView, DumpRecordCounts counts) {
         this.directory = directory.toAbsolutePath().normalize();
         this.listingView = listingView;
+        this.counts = counts;
     }
 
     /**
@@ -115,16 +126,32 @@ final class DumpController {
     }
 
     /**
-     * Reads the current directory on each request. URLs are encoded as URI components before the
-     * view escapes them for HTML.
+     * Describes available dumps using DCAT or, when requested, an HTML table.
      * @param request distinguishes the directory URL from its slashless alias
-     * @return file names, links, timestamps and sizes, sorted by name
+     * @param headers supplies the requested media types
+     * @return file names, links, timestamps, sizes and record counts, sorted by name
      */
     @GetMapping({"/dumps/", "/dumps"})
-    ModelAndView listing(HttpServletRequest request) {
+    ResponseEntity<byte[]> listing(HttpServletRequest request, @RequestHeader HttpHeaders headers) {
+        var type = MetadataMediaTypes.select(headers, MetadataMediaTypes.JSON_LD, MediaType.TEXT_HTML);
         // Relative links retain the public path prefix even if a reverse proxy strips it upstream.
         String base = request.getRequestURI().endsWith("/") ? "./" : "dumps/";
+        var files = listedFiles(base);
+        boolean notModified = ReadPreconditions.notModified(request, null);
+        var response = ResponseEntity.status(notModified ? HttpStatus.NOT_MODIFIED : HttpStatus.OK)
+                .cacheControl(CacheControl.noStore()).varyBy(HttpHeaders.ACCEPT, HttpHeaders.ACCEPT_ENCODING);
+        if (notModified) return response.build();
+        if (type.equals(MediaType.TEXT_HTML)) {
+            return response.contentType(new MediaType(type, UTF_8)).header(HttpHeaders.CONTENT_LANGUAGE, "en")
+                    .body(listingView.render(files));
+        }
+        return response.contentType(type).body(DumpMetadata.jsonLd(Map.of(
+                "@id", base, "@type", "dcat:Catalog", "datasets", files.stream().map(DumpFile::dataset).toList())));
+    }
+
+    private List<DumpFile> listedFiles(String base) {
         var files = new ArrayList<DumpFile>();
+        var visible = new HashSet<Path>();
         DumpFile legacy = null;
         try (var entries = Files.newDirectoryStream(directory)) {
             for (Path entry : entries) {
@@ -132,7 +159,16 @@ final class DumpController {
                 if (!isDumpName(name)) continue;
                 var attributes = publicAttributes(entry);
                 if (attributes == null) continue;
-                var file = listedFile(name, base, attributes);
+                visible.add(entry);
+                Long recordCount;
+                try {
+                    recordCount = counts.records(entry, attributes);
+                } catch (NoSuchFileException removed) {
+                    continue;
+                } catch (IOException unreadable) {
+                    recordCount = null;
+                }
+                var file = listedFile(name, base, attributes, recordCount);
                 if (name.equals("entityfacts.ndjson.gz")) legacy = file;
                 else files.add(file);
             }
@@ -142,8 +178,9 @@ final class DumpController {
         } catch (IOException | DirectoryIteratorException e) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, null, e);
         }
+        counts.retainFiles(visible);
         files.sort(Comparator.comparing(DumpFile::name));
-        return new ModelAndView(listingView, Map.of("files", files, "hasFiles", !files.isEmpty()));
+        return files;
     }
 
     private boolean hasTimestampedLink(Path legacy, List<DumpFile> files) throws IOException {
@@ -158,22 +195,36 @@ final class DumpController {
         return false;
     }
 
-    private static DumpFile listedFile(String name, String base, BasicFileAttributes attributes) {
+    private static DumpFile listedFile(String name, String base, BasicFileAttributes attributes, Long recordCount) {
         String href = base + UriUtils.encode(name, UTF_8);
         if (name.startsWith(PUBLISHED_PREFIX)) {
             try {
                 var time = LocalDateTime.parse(name, PUBLISHED_NAME).toInstant(ZoneOffset.UTC);
-                return new DumpFile(name, href, time, false, attributes.size());
+                return new DumpFile(name, href, time, false, attributes.size(), recordCount);
             } catch (DateTimeParseException ignored) {
                 // A custom name may share the prefix without carrying a valid release timestamp.
             }
         }
-        return new DumpFile(name, href, attributes.lastModifiedTime().toInstant(), true, attributes.size());
+        return new DumpFile(name, href, attributes.lastModifiedTime().toInstant(), true, attributes.size(), recordCount);
     }
 
     /** One visible download. Files without a timestamped release name show their modification time. */
-    private record DumpFile(String name, String href, Instant timestamp, boolean fileTime, long bytes) {
+    private record DumpFile(String name, String href, Instant timestamp, boolean fileTime, long bytes, Long recordCount) {
         private static final List<String> SIZE_UNITS = List.of("KiB", "MiB", "GiB", "TiB", "PiB", "EiB");
+
+        Map<String, Object> dataset() {
+            var dataset = new LinkedHashMap<String, Object>();
+            dataset.put("@type", DumpMetadata.DATASET_TYPES);
+            dataset.put("@id", href + "#dataset");
+            if (recordCount != null) dataset.put("recordCount", recordCount);
+            dataset.put("distribution", Map.of("@type", "dcat:Distribution", "name", name,
+                    "downloadURL", href, "byteSize", bytes, fileTime ? "modified" : "created", timestamp.toString()));
+            return dataset;
+        }
+
+        String displayCount() {
+            return recordCount == null ? "Unknown" : recordCount.toString();
+        }
 
         String displayTime() {
             return DISPLAY_TIME.format(timestamp);
@@ -193,6 +244,10 @@ final class DumpController {
 
     private static void writeDownload(HttpServletRequest request, HttpServletResponse response,
                                       FileChannel file, String name) throws IOException {
+        if (ReadPreconditions.notModified(request, null)) {
+            response.setStatus(HttpServletResponse.SC_NOT_MODIFIED);
+            return;
+        }
         boolean head = request.getMethod().equals("HEAD");
         long size = file.size();
         long start = 0;
@@ -200,8 +255,9 @@ final class DumpController {
         response.setHeader("Accept-Ranges", "bytes");
         var headers = request.getHeaders("Range");
         String range = headers.hasMoreElements() ? headers.nextElement() : "";
-        // Without a validator, If-Range requests receive the complete current file. Multiple ranges are optional.
-        if (!head && request.getHeader("If-Range") == null && !headers.hasMoreElements() && range.indexOf(',') < 0
+        // RFC 9110 §14.2 permits ignoring Range on empty files. This also handles a nonzero suffix
+        // range, which is satisfiable even when an empty file has no byte offsets to return.
+        if (size > 0 && !head && request.getHeader("If-Range") == null && !headers.hasMoreElements() && range.indexOf(',') < 0
                 && range.regionMatches(true, 0, "bytes=", 0, 6)) {
             try {
                 List<HttpRange> ranges = HttpRange.parseRanges("bytes=" + range.substring(6));

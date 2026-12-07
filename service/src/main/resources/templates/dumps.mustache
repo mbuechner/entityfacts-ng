@@ -26,12 +26,13 @@ Project development assisted by OpenAI Codex (GPT-6).
     <h1>JSON-LD dumps</h1>
     {{#hasFiles}}
     <table>
-      <thead><tr><th scope="col">Name</th><th scope="col">Timestamp (UTC)</th><th scope="col">Size</th></tr></thead>
+      <thead><tr><th scope="col">Name</th><th scope="col">Timestamp (UTC)</th><th scope="col">Records</th><th scope="col">Size</th></tr></thead>
       <tbody>
         {{#files}}
         <tr>
           <td><a href="{{href}}">{{name}}</a></td>
           <td><time datetime="{{timestamp}}">{{displayTime}}</time>{{#fileTime}}<small>File modified</small>{{/fileTime}}</td>
+          <td>{{displayCount}}</td>
           <td title="{{bytes}} bytes">{{displaySize}}</td>
         </tr>
         {{/files}}

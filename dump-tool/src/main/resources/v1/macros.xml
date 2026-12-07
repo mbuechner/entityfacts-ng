@@ -388,9 +388,19 @@ Project development assisted by OpenAI Codex (GPT-6).
                         <substring end="1" />
                         <equals string="d" />
                     </data>
+                    <!-- A GND point repeats its longitude in d/e and its latitude in f/g.
+                         equalsFilter compares the supplied values even if a subfield is missing. -->
+                    <data source="037H.d" />
+                    <data source="037H.e" />
+                    <data source="037H.f" />
+                    <data source="037H.g" />
                     <equalsFilter name="" value="" flushWith="037H" reset="true">
                         <data source="037H.d" />
                         <data source="037H.e" />
+                    </equalsFilter>
+                    <equalsFilter name="" value="" flushWith="037H" reset="true">
+                        <data source="037H.f" />
+                        <data source="037H.g" />
                     </equalsFilter>
                 </all>
 			</if>

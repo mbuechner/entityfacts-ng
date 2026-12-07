@@ -10,12 +10,12 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 
 import com.spotify.sparkey.SparkeyReader;
+import io.github.mbuechner.entityfacts.ng.service.http.ReadPreconditions;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
 import org.springframework.http.CacheControl;
-import org.springframework.http.ETag;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
@@ -25,7 +25,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -66,8 +65,11 @@ final class EntityController {
      * @return the bytes of the versioned context document packaged with the service
      */
     @GetMapping("/context/v1/entityfacts.jsonld")
-    ResponseEntity<byte[]> context() {
-        return ResponseEntity.ok().contentType(JSON_LD).body(context);
+    ResponseEntity<byte[]> context(HttpServletRequest request) {
+        if (ReadPreconditions.notModified(request, null)) {
+            return ResponseEntity.status(HttpStatus.NOT_MODIFIED).varyBy(HttpHeaders.ACCEPT_ENCODING).build();
+        }
+        return ResponseEntity.ok().varyBy(HttpHeaders.ACCEPT_ENCODING).contentType(JSON_LD).body(context);
     }
 
     /**
@@ -75,25 +77,18 @@ final class EntityController {
      * revalidation therefore avoid loading the JSON-LD payload.
      * @param id bare GND identifier from the path
      * @param method GET or HEAD
-     * @param ifMatch optional precondition for an existing representation
-     * @param ifNoneMatch optional list of validators supplied by a cache
+     * @param request supplies any entity-tag preconditions
      * @return a cacheable response carrying the weak ETag, with a body only for a fresh GET
      * @throws ResponseStatusException for an unknown ID or a failed precondition
      * @throws IOException if Sparkey fails or a validator points to a missing value
      */
     @GetMapping("/{id:[A-Za-z0-9-]+}")
-    ResponseEntity<byte[]> get(@PathVariable("id") String id, HttpMethod method,
-            @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) String ifMatch,
-            @RequestHeader(name = HttpHeaders.IF_NONE_MATCH, required = false) String ifNoneMatch) throws IOException {
+    ResponseEntity<byte[]> get(@PathVariable("id") String id, HttpMethod method, HttpServletRequest request)
+            throws IOException {
         String stored = reader.getAsString("etag:" + id);
         if (stored == null) throw new ResponseStatusException(HttpStatus.NOT_FOUND);
-        // The shared weak tag validates equivalent identity and gzip responses. Only * satisfies If-Match.
-        if (ifMatch != null && !ifMatch.trim().equals("*")) {
-            throw new ResponseStatusException(HttpStatus.PRECONDITION_FAILED);
-        }
-
         String etag = "W/" + stored;
-        boolean notModified = matches(ifNoneMatch, etag);
+        boolean notModified = ReadPreconditions.notModified(request, etag);
         var response = ResponseEntity.status(notModified ? HttpStatus.NOT_MODIFIED : HttpStatus.OK)
                 .eTag(etag).cacheControl(cacheControl).varyBy(HttpHeaders.ACCEPT_ENCODING);
         if (notModified) return response.build();
@@ -105,9 +100,4 @@ final class EntityController {
         return response.body(bytes);
     }
 
-    private static boolean matches(String ifNoneMatch, String etag) {
-        if (ifNoneMatch == null) return false;
-        ETag current = ETag.create(etag);
-        return ETag.parse(ifNoneMatch).stream().anyMatch(tag -> tag.isWildcard() || current.compare(tag, false));
-    }
 }

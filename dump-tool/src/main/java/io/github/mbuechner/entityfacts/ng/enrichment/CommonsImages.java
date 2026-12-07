@@ -479,7 +479,8 @@ public final class CommonsImages implements BatchEnrichment.CommonsLookup, AutoC
                         yield archived.isEmpty() || archived.equals("0")
                                 ? normalizeTitle(queryParameter(uri.getRawQuery(), "f")) : null;
                     }
-                    default -> normalizeTitle(lastPathSegment(path));
+                    // A gallery or user page may end with the same filename as an unrelated image.
+                    default -> path.startsWith("/wiki/") ? filePageTitle(uri.getPath().substring("/wiki/".length())) : null;
                 };
             }
             if ("upload.wikimedia.org".equalsIgnoreCase(uri.getHost()) && path.startsWith(COMMONS_UPLOAD_PATH)) {
@@ -527,7 +528,7 @@ public final class CommonsImages implements BatchEnrichment.CommonsLookup, AutoC
         return name.regionMatches(true, 0, "File:", 0, 5) || name.regionMatches(true, 0, "Image:", 0, 6);
     }
 
-    /** Resolves file pages and their MediaWiki redirect aliases in an index.php title parameter. */
+    /** Resolves file pages and their MediaWiki redirect aliases from a decoded page title. */
     private static String filePageTitle(String title) {
         if (hasFileNamespace(title)) return normalizeTitle(title);
         for (String prefix : List.of("Special:Redirect/file/", "Special:FilePath/")) {

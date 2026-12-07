@@ -16,6 +16,7 @@ import org.apache.catalina.connector.Response;
 import org.apache.catalina.valves.ErrorReportValve;
 import org.springframework.boot.json.JsonWriter;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
@@ -28,6 +29,7 @@ public final class ProblemReportValve extends ErrorReportValve {
         members.add("title", ProblemDetail::getTitle);
         members.add("status", ProblemDetail::getStatus);
         members.add("detail", ProblemDetail::getDetail);
+        members.addMapEntries(ProblemDetail::getProperties).whenNotNull();
     });
     private final DumpVersion dump;
 
@@ -68,6 +70,7 @@ public final class ProblemReportValve extends ErrorReportValve {
         response.setHeader("Access-Control-Allow-Origin", "*");
         response.setHeader("Access-Control-Expose-Headers", String.join(", ", PublicHttpConfiguration.EXPOSED_HEADERS));
         if (status == 405) response.setHeader("Allow", PublicHttpConfiguration.ALLOWED_METHODS);
+        if (status == 406) response.addHeader(HttpHeaders.VARY, HttpHeaders.ACCEPT);
         response.setContentLength(body.length);
         if ("HEAD".equals(request.getMethod())) return;
         try {
@@ -92,7 +95,8 @@ public final class ProblemReportValve extends ErrorReportValve {
             case 403 -> "Access to this resource is forbidden.";
             case 404 -> "No resource was found at this path.";
             case 405 -> "This endpoint supports GET, HEAD and OPTIONS.";
-            case 412 -> "The record does not satisfy the If-Match condition.";
+            case 406 -> "No available representation matches the Accept header.";
+            case 412 -> "The selected representation does not satisfy the If-Match condition.";
             case 416 -> "The requested byte range cannot be served.";
             case 503 -> "The service is temporarily unavailable.";
             default -> "The server could not process the request.";

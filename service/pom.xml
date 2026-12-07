@@ -16,7 +16,7 @@ Project development assisted by OpenAI Codex (GPT-6).
     </parent>
     <groupId>io.github.mbuechner.entityfacts.ng</groupId>
     <artifactId>entityfacts-ng-service</artifactId>
-    <version>6.1.0</version>
+    <version>6.2.0</version>
     <name>entityfacts-ng HTTP Service</name>
 
     <url>https://github.com/mbuechner/entityfacts-ng</url>
@@ -80,6 +80,10 @@ Project development assisted by OpenAI Codex (GPT-6).
             <artifactId>jmustache</artifactId>
         </dependency>
         <dependency>
+            <groupId>tools.jackson.core</groupId>
+            <artifactId>jackson-core</artifactId>
+        </dependency>
+        <dependency>
             <groupId>com.spotify.sparkey</groupId>
             <artifactId>sparkey</artifactId>
             <version>3.7.0</version>
@@ -118,6 +122,20 @@ Project development assisted by OpenAI Codex (GPT-6).
         </resources>
         <finalName>entityfacts-ng-service</finalName>
         <plugins>
+            <plugin>
+                <groupId>org.codehaus.mojo</groupId>
+                <artifactId>build-helper-maven-plugin</artifactId>
+                <version>3.6.1</version>
+                <executions>
+                    <execution>
+                        <id>shared-io</id>
+                        <goals><goal>add-source</goal></goals>
+                        <configuration>
+                            <sources><source>${project.basedir}/../shared/src/main/java</source></sources>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
             <plugin>
                 <artifactId>maven-jar-plugin</artifactId>
                 <configuration>

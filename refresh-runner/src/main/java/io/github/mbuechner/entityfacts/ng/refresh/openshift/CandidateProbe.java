@@ -17,8 +17,8 @@ import java.security.MessageDigest;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.HexFormat;
-import java.util.zip.GZIPInputStream;
 
+import io.github.mbuechner.entityfacts.ng.io.GzipInputStream;
 import tools.jackson.databind.ObjectMapper;
 
 /** Checks a running service against the final record in the release dump. */
@@ -33,7 +33,7 @@ public final class CandidateProbe {
         var tail = new ByteArrayOutputStream();
         boolean atLineStart = true;
         try (var file = Files.newInputStream(dump);
-             var gzip = new GZIPInputStream(file, buffer.length)) {
+             var gzip = new GzipInputStream(file)) {
             int count;
             while ((count = gzip.readNBytes(buffer, 0, buffer.length)) > 0) {
                 boolean terminated = buffer[count - 1] == '\n';

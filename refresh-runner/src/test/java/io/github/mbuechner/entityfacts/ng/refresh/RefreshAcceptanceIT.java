@@ -24,7 +24,6 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
-import java.util.regex.Pattern;
 import java.util.zip.GZIPInputStream;
 
 import com.sun.net.httpserver.HttpServer;
@@ -145,7 +144,7 @@ class RefreshAcceptanceIT {
             assertEquals(THIRD, cluster.current().release());
             Path previousDump = dumps.resolve("authorities-gnd_entityfacts_20261202-011500.ndjson.gz");
             assertTrue(Files.isSameFile(previousDump, store.archive(SECOND)));
-            verifyDownload(cluster, previousDump);
+            verifyDownload(cluster, previousDump, 2);
             new TestStore(dumps, cluster).recover();
             verifyPublication("recovery", THIRD, 3, dumps, cluster);
             assertFalse(Files.exists(dumps.resolve("pending.json")));
@@ -218,23 +217,25 @@ class RefreshAcceptanceIT {
             assertEquals(count - 1, reader.lines().count());
         }
         CandidateProbe.verify(cluster.production.url(), dump, id);
-        verifyDownload(cluster, dump);
+        verifyDownload(cluster, dump, count);
         byte[] sha = MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(dump));
         System.out.printf("EVIDENCE %s %s %s %s%n", scenario, id, cluster.current().image(),
                 HexFormat.of().formatHex(sha));
     }
 
-    private static void verifyDownload(LocalCluster cluster, Path expectedDump) throws Exception {
+    private static void verifyDownload(LocalCluster cluster, Path expectedDump, long count) throws Exception {
         URI base = cluster.production.url();
         var deadline = Deadline.after(Duration.ofSeconds(15));
         var index = deadline.send(cluster.http, HttpRequest.newBuilder(base.resolve("/dumps/")).GET().build(),
                 HttpResponse.BodyHandlers.ofString(UTF_8));
         assertEquals(200, index.statusCode());
         URI downloadUri = base.resolve("/dumps/" + expectedDump.getFileName());
-        var links = Pattern.compile("href=\"([^\"]+)\"").matcher(index.body()).results()
-                .map(match -> index.uri().resolve(match.group(1))).toList();
-        assertTrue(links.contains(downloadUri), index::body);
-        assertFalse(links.contains(base.resolve("/dumps/entityfacts.ndjson.gz")), index::body);
+        assertEquals("application/ld+json", index.headers().firstValue("Content-Type").orElseThrow().split(";")[0]);
+        var datasets = JsonMapper.builder().build().readTree(index.body()).required("datasets");
+        assertEquals(1, datasets.size(), index::body);
+        var dataset = datasets.required(0);
+        assertEquals(count, dataset.required("recordCount").asLong());
+        assertEquals(downloadUri, index.uri().resolve(dataset.at("/distribution/downloadURL").asString()));
         assertFalse(index.body().contains("pending.json"));
         assertFalse(index.body().contains("published.json"));
         var request = HttpRequest.newBuilder(downloadUri)

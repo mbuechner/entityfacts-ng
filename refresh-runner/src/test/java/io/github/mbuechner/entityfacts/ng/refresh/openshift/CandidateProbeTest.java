@@ -8,6 +8,7 @@ package io.github.mbuechner.entityfacts.ng.refresh.openshift;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.util.zip.GZIPOutputStream;
 
 import org.junit.jupiter.api.Test;
@@ -40,5 +41,28 @@ class CandidateProbeTest {
             gzip.write(text.getBytes(UTF_8));
         }
         return file;
+    }
+
+    @Test
+    void acceptsCompleteGzipMembersAndRejectsBrokenTrailingMembers() throws IOException {
+        byte[] first = Files.readAllBytes(dump("first\n"));
+        byte[] last = Files.readAllBytes(dump("last\n"));
+        Path archive = Files.write(temp.resolve("combined.gz"), first);
+        Files.write(archive, last, StandardOpenOption.APPEND);
+        assertArrayEquals("last".getBytes(UTF_8), CandidateProbe.lastRow(archive));
+        for (byte[] trailing : new byte[][] {{42}, {0x1f}, {0x1f, (byte) 0x8b}}) {
+            Files.write(archive, first);
+            Files.write(archive, trailing, StandardOpenOption.APPEND);
+            assertThrows(IOException.class, () -> CandidateProbe.lastRow(archive));
+        }
+
+        // Insert an incorrect optional header checksum into an otherwise complete second member.
+        byte[] badCrc = new byte[last.length + 2];
+        System.arraycopy(last, 0, badCrc, 0, 10);
+        badCrc[3] = 2;
+        System.arraycopy(last, 10, badCrc, 12, last.length - 10);
+        Files.write(archive, first);
+        Files.write(archive, badCrc, StandardOpenOption.APPEND);
+        assertThrows(IOException.class, () -> CandidateProbe.lastRow(archive));
     }
 }

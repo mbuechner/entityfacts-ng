@@ -209,6 +209,7 @@ class CommonsImagesTest {
         String script = "https://commons.wikimedia.org/w/index.php";
         String page = script + "?oldid=123&ti%74le=Image%3AA%2B+100%25+%26+Z%3Dx.jpg&action=view#metadata";
         String wiki = "https://commons.wikimedia.org/wiki/File:A+_100%25_%26_Z=x.jpg";
+        String filePath = "https://commons.wikimedia.org/wiki/Special:FilePath/A+_100%25_%26_Z=x.jpg?width=270";
         String redirect = script + "?title=Special%3ARedirect%2Ffile%2FA%2B+100%25+%26+Z%3Dx.jpg";
         String thumbnail = "https://commons.wikimedia.org/w/thumb.php";
         String rendered = thumbnail + "?width=120&f=A%2B+100%25+%26+Z%3Dx.jpg";
@@ -218,9 +219,12 @@ class CommonsImagesTest {
             var result = commons.find(List.of(page, rendered, redirect, script, script + "?action=view",
                     thumbnail + "?width=120", thumbnail + "?f=", thumbnail + "?f=Bad%7CTitle.jpg",
                     "https://example.org/w/thumb.php?f=Unrelated.jpg",
+                    "https://commons.wikimedia.org/wiki/User:Gallery/A+_100%25_%26_Z=x.jpg",
+                    "https://commons.wikimedia.org/wiki/A+_100%25_%26_Z=x.jpg",
+                    filePath,
                     script + "?title=", script + "?title=File%3A", script + "?title=Category%3AX",
                     script + "?title=File%3AX%7CY", script + "?title=File%3A%GG", script + "?title=File%3A%FF"));
-            assertEquals(Set.of(page, rendered, redirect), result.keySet());
+            assertEquals(Set.of(page, rendered, redirect, filePath), result.keySet());
             assertEquals(result.get(page), result.get(rendered));
             assertEquals(result.get(page), result.get(redirect));
             assertEquals("Photographer", result.get(page).get("Artist"));
