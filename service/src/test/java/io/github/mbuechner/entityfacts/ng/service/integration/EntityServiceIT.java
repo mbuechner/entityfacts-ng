@@ -26,7 +26,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
@@ -73,23 +73,7 @@ class EntityServiceIT {
                 "--entityfacts-ng.dump-version=" + DUMP_VERSION, "--entityfacts-ng.dumps=" + directory);
         try (var client = HttpClient.newHttpClient()) {
             var base = awaitStartup(process, log);
-            var version = client.send(request(base.resolve("/version"), "GET", "Origin", "https://catalog.example"), ofByteArray());
-            assertEquals(200, version.statusCode());
-            assertEquals("application/json", header(version, "Content-Type").split(";")[0]);
-            assertEquals("no-store", header(version, "Cache-Control"));
-            var metadata = new JSONParser(new String(version.body(), UTF_8)).parseObject();
-            assertEquals(DUMP_VERSION, metadata.get("version"));
-            assertEquals(DUMP_TIMESTAMP, metadata.get("timestamp"));
-            assertEquals(3L, ((Number) metadata.get("recordCount")).longValue());
-            assertTrue(tokens(version, "Vary").contains("accept"));
-            var linkedVersion = client.send(request(base.resolve("/version"), "GET", "Accept", "application/ld+json"),
-                    ofByteArray());
-            assertEquals("application/ld+json", header(linkedVersion, "Content-Type"));
-            var linked = new JSONParser(new String(linkedVersion.body(), UTF_8)).parseObject();
-            metadata.forEach((key, value) -> assertEquals(value, linked.get(key)));
-            assertEquals(List.of("dcat:Dataset", "hydra:Collection"), linked.get("@type"));
-            assertDumpHeaders(version);
-            assertPublicCors(version);
+            assertVersionRepresentations(client, base.resolve("/version"));
             for (String path : List.of("/version", "/dumps/", "/dumps/sample.ndjson", "/context/v1/entityfacts.jsonld")) {
                 var resource = base.resolve(path);
                 var response = client.send(request(resource, "GET", "If-Match", "*", "If-None-Match", "\"other\"",
@@ -379,6 +363,8 @@ class EntityServiceIT {
                 assertEquals("dcat:Catalog", document.get("@type"));
                 assertEquals(catalog, listingUrl.resolve((String) document.get("@id")));
                 var context = (Map<?, ?>) document.get("@context");
+                assertEquals(Set.of("dcat", "dct", "hydra", "xsd", "datasets", "distribution", "name",
+                        "downloadURL", "byteSize", "created", "modified", "recordCount"), context.keySet());
                 assertEquals("dcat:dataset", ((Map<?, ?>) context.get("datasets")).get("@id"));
                 assertEquals("hydra:totalItems", ((Map<?, ?>) context.get("recordCount")).get("@id"));
                 var datasets = (List<?>) document.get("datasets");
@@ -663,6 +649,40 @@ class EntityServiceIT {
                 "Access-Control-Request-Method", "POST"), ofByteArray());
         assertProblem(denied, 403, "Forbidden");
         assertTrue(denied.headers().firstValue("Access-Control-Allow-Methods").isEmpty());
+    }
+
+    private static void assertVersionRepresentations(HttpClient client, URI uri) throws Exception {
+        var version = client.send(request(uri, "GET", "Origin", "https://catalog.example"), ofByteArray());
+        assertEquals(200, version.statusCode());
+        assertEquals("application/ld+json", header(version, "Content-Type"));
+        assertEquals("no-store", header(version, "Cache-Control"));
+        assertTrue(tokens(version, "Vary").contains("accept"));
+        assertDumpHeaders(version);
+        assertPublicCors(version);
+
+        var linked = new JSONParser(new String(version.body(), UTF_8)).parseObject();
+        assertEquals("#release-" + DUMP_VERSION, linked.get("@id"));
+        assertEquals(List.of("dcat:Dataset", "hydra:Collection"), linked.get("@type"));
+        var context = (Map<?, ?>) linked.get("@context");
+        assertEquals(Set.of("dcat", "dct", "hydra", "xsd", "version", "timestamp", "recordCount"), context.keySet());
+        assertEquals("dcat:version", context.get("version"));
+        assertEquals(Map.of("@id", "dct:created", "@type", "xsd:dateTime"), context.get("timestamp"));
+        assertEquals("hydra:totalItems", ((Map<?, ?>) context.get("recordCount")).get("@id"));
+        assertEquals(DUMP_VERSION, linked.get("version"));
+        assertEquals(DUMP_TIMESTAMP, linked.get("timestamp"));
+        assertEquals(3L, ((Number) linked.get("recordCount")).longValue());
+        for (String accept : List.of("*/*", "application/*", "application/ld+json", "application/json;q=0.5, */*")) {
+            var response = client.send(request(uri, "GET", "Accept", accept), ofByteArray());
+            assertEquals("application/ld+json", header(response, "Content-Type"), accept);
+            assertArrayEquals(version.body(), response.body(), accept);
+        }
+
+        for (String accept : List.of("application/json", "application/json, */*", "application/ld+json;q=0, */*")) {
+            var response = client.send(request(uri, "GET", "Accept", accept), ofByteArray());
+            assertEquals("application/json", header(response, "Content-Type"), accept);
+            assertArrayEquals(version.body(), response.body(), accept);
+        }
+        assertProblem(client.send(request(uri, "GET", "Accept", "text/html"), ofByteArray()), 406, "Not Acceptable");
     }
 
     private static void assertPublicCors(HttpResponse<?> response) {

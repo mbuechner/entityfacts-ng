@@ -20,7 +20,7 @@ java -Xmx128m -jar service/target/entityfacts-ng-service.jar --entityfacts-ng.sn
 |---|---|
 | `GET /{gnd-id}` | Originalzeile aus dem Dump. `If-None-Match` mit passendem ETag ergibt `304`. |
 | `GET /` | `400 Bad Request` als RFC-9457-Problem mit einem Hinweis auf die fehlende IDN. |
-| `GET /version` | Release-ID, UTC-Startzeit des Exports und Anzahl der Datensätze im Dump der antwortenden Replik. JSON als Standard, JSON-LD mit `Accept: application/ld+json`. |
+| `GET /version` | Release-ID, UTC-Startzeit des Exports und Anzahl der Datensätze im Dump der antwortenden Replik. Standardmäßig gilt der Medientyp `application/ld+json`. Mit `Accept: application/json` erhält der Client dasselbe JSON-LD-Dokument als `application/json`. |
 | `GET /dumps` oder `GET /dumps/` | JSON-LD-Katalog der Downloads mit Dateinamen, UTC-Zeitstempel, Dateigröße in Bytes und Datensatzanzahl je Dump. Ein explizites `Accept: text/html` liefert die HTML-Tabelle. |
 | `GET /context/v1/entityfacts.jsonld` | Mitgelieferter Entity-Facts-Kontext als `application/ld+json`. |
 | `GET /dumps/{name}` | Datei als Download. `HEAD` liefert die Größe, `Range: bytes=-8` die letzten acht Bytes mit `206`. |
@@ -36,8 +36,25 @@ curl -H 'Accept: text/html' http://localhost:8080/dumps/
 
 ## Welcher Dump antwortet?
 
+Das Beispiel zeigt eine erfolgreiche Antwort auf `GET /version` mit ihrem vollständigen JSON-LD-Kontext.
+
 ```json
-{"version":"20261204-145429-e01ab74d041c","timestamp":"2026-12-04T14:54:29Z","recordCount":5}
+{
+  "@context": {
+    "dcat": "http://www.w3.org/ns/dcat#",
+    "dct": "http://purl.org/dc/terms/",
+    "hydra": "http://www.w3.org/ns/hydra/core#",
+    "xsd": "http://www.w3.org/2001/XMLSchema#",
+    "version": "dcat:version",
+    "timestamp": {"@id": "dct:created", "@type": "xsd:dateTime"},
+    "recordCount": {"@id": "hydra:totalItems", "@type": "xsd:integer"}
+  },
+  "@id": "#release-20261204-145429-e01ab74d041c",
+  "@type": ["dcat:Dataset", "hydra:Collection"],
+  "version": "20261204-145429-e01ab74d041c",
+  "timestamp": "2026-12-04T14:54:29Z",
+  "recordCount": 5
+}
 ```
 
 Der Zeitstempel bezeichnet den Start des Exportlaufs. Der Zufallsanteil am Ende der Release-ID unterscheidet Läufe, die in derselben Sekunde starten. Eine OpenShift-Buildnummer zählt Image-Builds innerhalb einer BuildConfig. Bei einem Rollback liefert die Replik wieder die Release-ID und den Zeitstempel des aktivierten Dumps.
@@ -62,7 +79,13 @@ Der ETag ist ein schwacher Validator für dieselben JSON-LD-Bytes mit und ohne H
 
 ## Downloads und Fehler
 
-Der JSON-LD-Katalog verwendet DCAT 3. Jeder Eintrag in `datasets` beschreibt einen Datenbestand mit seiner `distribution`. Deren `downloadURL` lässt sich relativ zur angefragten Katalog-URL auflösen. Bei veröffentlichten Dumps stammt der Zeitstempel aus dem Dateinamen, bei manuell abgelegten Dateien ohne diesen Zeitstempel aus der Änderungszeit. Die Datensatzanzahl ist als `hydra:totalItems` modelliert. [DCAT 3](https://www.w3.org/TR/vocab-dcat-3/) · [Hydra Core Vocabulary](https://www.hydra-cg.com/spec/latest/core/)
+Der JSON-LD-Katalog verwendet DCAT 3. Jeder Eintrag in `datasets` beschreibt einen Datenbestand mit seiner `distribution`. Deren `downloadURL` lässt sich relativ zur angefragten Katalog-URL auflösen. Bei veröffentlichten Dumps stammt der Zeitstempel aus dem Dateinamen, bei manuell abgelegten Dateien ohne diesen Zeitstempel aus der Änderungszeit. Die Datensatzanzahl steht unter `datasets[].recordCount` und entspricht `hydra:totalItems`. [DCAT 3](https://www.w3.org/TR/vocab-dcat-3/) · [Hydra Core Vocabulary](https://www.hydra-cg.com/spec/latest/core/)
+
+Mit `jq` lässt sich für jeden Download der Dateiname mit der Datensatzanzahl ausgeben. Bei unbekannter Anzahl erscheint `null`.
+
+```sh
+curl -fsS http://localhost:8080/dumps/ | jq -c '.datasets[] | {name: .distribution.name, recordCount}'
+```
 
 Das Listing berücksichtigt sichtbare, reguläre Dateien mit `.jsonld` oder `.ndjson`, jeweils auch mit `.gz`. Unterverzeichnisse, versteckte Dateien und Symlinks bleiben privat. Für den von der Replik bedienten Release-Dump kommt die Anzahl direkt aus dem Sparkey-Header. Andere Dateien zählt der Dienst beim ersten Abruf und speichert das Ergebnis für weitere Anfragen im Arbeitsspeicher. Ist eine Datei beschädigt, fehlt `recordCount` in ihrem Katalogeintrag und die Tabelle zeigt „Unknown“. Ein gestarteter Download liest bis zum Ende aus derselben geöffneten Datei. [Mustache-Vorlage](src/main/resources/templates/dumps.mustache)
 

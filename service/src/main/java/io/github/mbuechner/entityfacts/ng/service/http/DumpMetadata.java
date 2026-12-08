@@ -11,31 +11,38 @@ import java.util.Map;
 
 import org.springframework.boot.json.JsonWriter;
 
-/** Shared JSON-LD terms for the public dump catalog and the replica's dataset version. */
-public final class DumpMetadata {
-    public static final List<String> DATASET_TYPES = List.of("dcat:Dataset", "hydra:Collection");
-    private static final Map<String, Object> CONTEXT = Map.ofEntries(
-            Map.entry("dcat", "http://www.w3.org/ns/dcat#"),
-            Map.entry("dct", "http://purl.org/dc/terms/"),
-            Map.entry("hydra", "http://www.w3.org/ns/hydra/core#"),
-            Map.entry("xsd", "http://www.w3.org/2001/XMLSchema#"),
-            Map.entry("datasets", Map.of("@id", "dcat:dataset", "@container", "@set")),
-            Map.entry("distribution", "dcat:distribution"),
-            Map.entry("name", "dct:title"),
-            Map.entry("downloadURL", Map.of("@id", "dcat:downloadURL", "@type", "@id")),
-            Map.entry("byteSize", Map.of("@id", "dcat:byteSize", "@type", "xsd:nonNegativeInteger")),
-            Map.entry("created", Map.of("@id", "dct:created", "@type", "xsd:dateTime")),
-            Map.entry("modified", Map.of("@id", "dct:modified", "@type", "xsd:dateTime")),
-            Map.entry("version", "dcat:version"),
-            Map.entry("timestamp", Map.of("@id", "dct:created", "@type", "xsd:dateTime")),
-            Map.entry("recordCount", Map.of("@id", "hydra:totalItems", "@type", "xsd:integer")));
+/** Embedded JSON-LD contexts for the dataset version and the public download catalog. */
+public enum DumpMetadata {
+    VERSION(Map.of(
+            "version", "dcat:version",
+            "timestamp", Map.of("@id", "dct:created", "@type", "xsd:dateTime"))),
+    CATALOG(Map.of(
+            "datasets", Map.of("@id", "dcat:dataset", "@container", "@set"),
+            "distribution", "dcat:distribution",
+            "name", "dct:title",
+            "downloadURL", Map.of("@id", "dcat:downloadURL", "@type", "@id"),
+            "byteSize", Map.of("@id", "dcat:byteSize", "@type", "xsd:nonNegativeInteger"),
+            "created", Map.of("@id", "dct:created", "@type", "xsd:dateTime"),
+            "modified", Map.of("@id", "dct:modified", "@type", "xsd:dateTime")));
 
-    private DumpMetadata() {}
+    public static final List<String> DATASET_TYPES = List.of("dcat:Dataset", "hydra:Collection");
+    private final Map<String, Object> context;
+
+    DumpMetadata(Map<String, Object> terms) {
+        var definitions = new LinkedHashMap<String, Object>();
+        definitions.put("dcat", "http://www.w3.org/ns/dcat#");
+        definitions.put("dct", "http://purl.org/dc/terms/");
+        definitions.put("hydra", "http://www.w3.org/ns/hydra/core#");
+        definitions.put("xsd", "http://www.w3.org/2001/XMLSchema#");
+        definitions.put("recordCount", Map.of("@id", "hydra:totalItems", "@type", "xsd:integer"));
+        definitions.putAll(terms);
+        context = Map.copyOf(definitions);
+    }
 
     /** Embeds the context so consumers can expand the document without fetching dependencies. */
-    public static byte[] jsonLd(Map<String, Object> node) {
+    public byte[] jsonLd(Map<String, Object> node) {
         var document = new LinkedHashMap<String, Object>();
-        document.put("@context", CONTEXT);
+        document.put("@context", context);
         document.putAll(node);
         return JsonWriter.standard().write(document).toByteArray();
     }

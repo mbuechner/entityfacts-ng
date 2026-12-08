@@ -16,31 +16,33 @@ import org.springframework.web.server.ResponseStatusException;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 
-/** Negotiates the default representation and an explicitly requested alternative. */
+/** Prefers JSON-LD and serves the catalog's HTML representation only on explicit request. */
 public final class MetadataMediaTypes {
     public static final MediaType JSON_LD = MediaType.parseMediaType("application/ld+json");
 
     private MetadataMediaTypes() {}
 
-    public static MediaType select(HttpHeaders headers, MediaType standard, MediaType alternative) {
+    public static MediaType select(HttpHeaders headers, MediaType alternative) {
         List<MediaType> ranges;
         try {
             ranges = headers.getAccept();
         } catch (InvalidMediaTypeException e) {
             throw new ResponseStatusException(HttpStatus.NOT_ACCEPTABLE, null, e);
         }
-        if (ranges.isEmpty()) return standard;
+        if (ranges.isEmpty()) return JSON_LD;
         var supported = ranges.stream().filter(MetadataMediaTypes::supportedParameters).toList();
         // A more specific range overrides a wildcard even when its quality is zero (RFC 9110 §12.5.1).
         var precedence = Comparator.comparingInt(MetadataMediaTypes::specificity)
                 .thenComparing(range -> range.getCharset() != null).thenComparingDouble(MediaType::getQualityValue);
-        var fallback = supported.stream().filter(range -> range.includes(standard)).max(precedence);
-        double defaultQuality = fallback.map(MediaType::getQualityValue).orElse(0.0);
-        double alternateQuality = supported.stream().filter(range -> range.equalsTypeAndSubtype(alternative))
-                .max(precedence).map(MediaType::getQualityValue).orElse(0.0);
+        var preferred = supported.stream().filter(range -> range.includes(JSON_LD)).max(precedence);
+        var alternate = supported.stream().filter(range -> range.includes(alternative))
+                .filter(range -> !MediaType.TEXT_HTML.equals(alternative) || range.equalsTypeAndSubtype(alternative))
+                .max(precedence);
+        double defaultQuality = preferred.map(MediaType::getQualityValue).orElse(0.0);
+        double alternateQuality = alternate.map(MediaType::getQualityValue).orElse(0.0);
         if (alternateQuality > 0 && (alternateQuality > defaultQuality || alternateQuality == defaultQuality
-                && fallback.orElseThrow().isWildcardSubtype())) return alternative;
-        if (defaultQuality > 0) return standard;
+                && specificity(alternate.orElseThrow()) > specificity(preferred.orElseThrow()))) return alternative;
+        if (defaultQuality > 0) return JSON_LD;
         throw new ResponseStatusException(HttpStatus.NOT_ACCEPTABLE);
     }
 

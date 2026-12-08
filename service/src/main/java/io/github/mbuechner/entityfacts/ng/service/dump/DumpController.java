@@ -133,7 +133,7 @@ final class DumpController {
      */
     @GetMapping({"/dumps/", "/dumps"})
     ResponseEntity<byte[]> listing(HttpServletRequest request, @RequestHeader HttpHeaders headers) {
-        var type = MetadataMediaTypes.select(headers, MetadataMediaTypes.JSON_LD, MediaType.TEXT_HTML);
+        var type = MetadataMediaTypes.select(headers, MediaType.TEXT_HTML);
         // Relative links retain the public path prefix even if a reverse proxy strips it upstream.
         String base = request.getRequestURI().endsWith("/") ? "./" : "dumps/";
         var files = listedFiles(base);
@@ -145,7 +145,7 @@ final class DumpController {
             return response.contentType(new MediaType(type, UTF_8)).header(HttpHeaders.CONTENT_LANGUAGE, "en")
                     .body(listingView.render(files));
         }
-        return response.contentType(type).body(DumpMetadata.jsonLd(Map.of(
+        return response.contentType(type).body(DumpMetadata.CATALOG.jsonLd(Map.of(
                 "@id", base, "@type", "dcat:Catalog", "datasets", files.stream().map(DumpFile::dataset).toList())));
     }
 
