@@ -10,7 +10,7 @@ Project development assisted by OpenAI Codex (GPT-6).
     <modelVersion>4.0.0</modelVersion>
     <groupId>io.github.mbuechner.entityfacts.ng</groupId>
     <artifactId>entityfacts-ng-dump-tool</artifactId>
-    <version>6.2.1</version>
+    <version>6.2.2</version>
     <name>entityfacts-ng Dump Tool</name>
 
     <url>https://github.com/mbuechner/entityfacts-ng</url>
@@ -24,7 +24,7 @@ Project development assisted by OpenAI Codex (GPT-6).
         <maven.compiler.release>25</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <metafacture.version>9.1.0</metafacture.version>
-        <sparkey.version>3.2.5</sparkey.version>
+        <sparkey.version>3.7.1</sparkey.version>
         <slf4j.version>2.0.20</slf4j.version>
         <surefire.version>3.6.1</surefire.version>
     </properties>
@@ -148,8 +148,6 @@ Project development assisted by OpenAI Codex (GPT-6).
             <artifactId>jackson-databind</artifactId>
         </dependency>
         <dependency>
-            <!-- 3.2.5 releases index-construction mappings before the snapshot rename on
-                 Windows/JDK 25. 3.7.0 defers writer unmapping to GC, including for external sorts. -->
             <groupId>com.spotify.sparkey</groupId>
             <artifactId>sparkey</artifactId>
             <version>${sparkey.version}</version>
